@@ -1,0 +1,35 @@
+# Render Blueprint: Render reads this file and creates the website service automatically.
+services:
+  - type: web
+    name: yashasvikrishisetu
+    runtime: node
+    region: singapore
+    plan: starter            # paid; the free plan has no persistent disk (database would be wiped)
+    branch: main
+    rootDir: website/backend
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/config
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DB_PATH
+        value: /var/data/krishisetu.db
+      - key: TOKEN_SECRET
+        generateValue: true
+      - key: ADMIN_KEY
+        generateValue: true
+      - key: SEED_DEMO          # demo data; set to "false" before real launch
+        value: "true"
+      - key: NODE_ENV           # "development" shows the OTP on screen for testing; use "production" with real SMS
+        value: development
+      - key: DATA_GOV_IN_API_KEY
+        sync: false
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: OTP_PROVIDER
+        value: console
