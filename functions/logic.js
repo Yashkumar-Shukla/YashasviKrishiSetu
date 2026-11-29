@@ -10,8 +10,12 @@ const COMMODITIES = {
   'Maize': 'Maize',
 };
 
-const PLATFORM_FEE_PERCENT = 1; // ASSUMPTION — change as per business
-const LOGISTICS_RS_PER_QTL = 15; // ASSUMPTION
+// Default charges; the live values come from Firestore `config/fees` (Admin can edit in the app).
+const DEFAULT_FEES = {
+  transportRsPerQtlPerKm: 0.35, // ≈ ₹3.5 per tonne-km truck freight
+  platformFeePercent: 1.5, // arhtiya ~2.5%, agri B2B platforms 1–2%
+  logisticsRsPerQtl: 20, // loading/unloading, cleaning, weighing, short local transport
+};
 
 function distanceKm(lat1, lng1, lat2, lng2) {
   const r = 6371;
@@ -35,10 +39,17 @@ function validateBid(lot, { pricePerQtl, quantityQtl, validDays }, now = new Dat
   return null;
 }
 
-function settlement(lot, bid) {
+function fees(cfg) {
+  const out = { ...DEFAULT_FEES };
+  for (const k of Object.keys(DEFAULT_FEES)) if (cfg && typeof cfg[k] === 'number' && cfg[k] >= 0) out[k] = cfg[k];
+  return out;
+}
+
+function settlement(lot, bid, cfg) {
+  const f = fees(cfg);
   const sale = bid.pricePerQtl * bid.quantityQtl;
-  const fee = (sale * PLATFORM_FEE_PERCENT) / 100;
-  const logistics = bid.quantityQtl * LOGISTICS_RS_PER_QTL;
+  const fee = (sale * f.platformFeePercent) / 100;
+  const logistics = bid.quantityQtl * f.logisticsRsPerQtl;
   const net = sale - fee - logistics;
   const shares = lot.members.map((m) => ({
     farmerId: m.farmerId,
@@ -46,7 +57,7 @@ function settlement(lot, bid) {
     amount: Math.round((net * m.quantityQtl) / lot.totalQtl),
     paymentStatus: 'pending',
   }));
-  return { sale, fee, logistics, net, shares, platformFeePercent: PLATFORM_FEE_PERCENT };
+  return { sale, fee, logistics, net, shares, platformFeePercent: f.platformFeePercent, logisticsRsPerQtl: f.logisticsRsPerQtl };
 }
 
 /** Agmarknet rows -> { market: {modal,min,max,state,district,variety,lat,lng} }, highest modal per market. */
@@ -78,4 +89,4 @@ function isoDate(ddmmyyyy) {
   return `${p[2]}-${p[1].padStart(2, '0')}-${p[0].padStart(2, '0')}`;
 }
 
-module.exports = { COMMODITIES, distanceKm, validateBid, settlement, groupAgmarknet, isoDate };
+module.exports = { DEFAULT_FEES, fees, COMMODITIES, distanceKm, validateBid, settlement, groupAgmarknet, isoDate };

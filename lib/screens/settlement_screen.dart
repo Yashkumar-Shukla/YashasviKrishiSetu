@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../localization/strings.dart';
 import '../models/pool_lot.dart';
-import '../utils/constants.dart';
+import '../services/app_state.dart';
 import '../utils/stats.dart';
 import '../utils/theme.dart';
 import '../widgets/common.dart';
@@ -14,11 +15,11 @@ class SettlementScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fees = context.watch<AppState>().fees;
     final bid = lot.acceptedBid!;
     final sale = bid.value;
-    final fee = sale * AppConfig.platformFeePercent / 100;
-    // ASSUMPTION: logistics ≈ ₹15/qtl average from farm to collection point.
-    final logistics = bid.quantityQtl * 15;
+    final fee = sale * fees.platformFeePercent / 100;
+    final logistics = bid.quantityQtl * fees.logisticsRsPerQtl;
     final net = sale - fee - logistics;
     final shareBase = lot.totalQtl;
 
@@ -41,8 +42,8 @@ class SettlementScreen extends StatelessWidget {
               Text('${bid.buyerName} · ${rupees(bid.pricePerQtl)}/qtl × ${bid.quantityQtl.toStringAsFixed(0)} qtl'),
               const Divider(),
               line(context.tr('sale_value'), sale, bold: true),
-              line('− ${context.tr('platform_fee')} (${AppConfig.platformFeePercent}%)', fee, color: AppColors.danger),
-              line('− ${context.tr('logistics_cost')}', logistics, color: AppColors.danger),
+              line('− ${context.tr('platform_fee')} (${fees.platformFeePercent}%)', fee, color: AppColors.danger),
+              line('− ${context.tr('logistics_cost')} (₹${fees.logisticsRsPerQtl}/qtl)', logistics, color: AppColors.danger),
               const Divider(),
               line(context.tr('net_payable'), net, bold: true, color: AppColors.green),
             ]),

@@ -6,7 +6,6 @@ import '../localization/strings.dart';
 import '../models/mandi_price.dart';
 import '../services/app_state.dart';
 import '../services/mandi_service.dart';
-import '../utils/constants.dart';
 import '../utils/geo.dart';
 import '../utils/stats.dart';
 import '../utils/theme.dart';
@@ -69,7 +68,7 @@ class _MandiPricesScreenState extends State<MandiPricesScreen> {
             future: _future,
             builder: (context, snap) {
               if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-              return _Body(data: snap.data!, lat: s.lat, lng: s.lng);
+              return _Body(data: snap.data!, lat: s.lat, lng: s.lng, transport: s.fees.transportRsPerQtlPerKm);
             },
           ),
         ),
@@ -87,14 +86,14 @@ class _Row {
 
 class _Body extends StatelessWidget {
   final MandiSnapshot data;
-  final double lat, lng;
-  const _Body({required this.data, required this.lat, required this.lng});
+  final double lat, lng, transport;
+  const _Body({required this.data, required this.lat, required this.lng, required this.transport});
 
   @override
   Widget build(BuildContext context) {
     final rows = data.latest.map((p) {
       final km = p.lat == null ? null : distanceKm(lat, lng, p.lat!, p.lng!);
-      final net = km == null ? null : p.modalPrice - km * AppConfig.transportRsPerQtlPerKm;
+      final net = km == null ? null : p.modalPrice - km * transport;
       return _Row(p, km, net);
     }).toList();
 
@@ -137,7 +136,7 @@ class _Body extends StatelessWidget {
       if (near.isNotEmpty) ...[
         SectionTitle(context.tr('nearest_mandis')),
         for (var i = 0; i < near.length && i < 6; i++) _MandiTile(row: near[i], best: i == 0),
-        Text('* ${context.tr('net_after_transport')}: ₹${AppConfig.transportRsPerQtlPerKm}/qtl/km',
+        Text('* ${context.tr('net_after_transport')}: ₹$transport/qtl/km',
             style: const TextStyle(fontSize: 11, color: Colors.black54)),
       ],
       SectionTitle(context.tr('price_spread')),

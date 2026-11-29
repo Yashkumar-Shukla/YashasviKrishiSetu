@@ -18,12 +18,20 @@ class AppConfig {
   /// Agmarknet "Current Daily Price of Various Commodities from Various Markets (Mandi)".
   static const String agmarknetResource = '9ef84268-d588-465a-a308-a864a43d0070';
 
-  /// ASSUMPTION: transport cost used for "net price at mandi" estimates,
-  /// in rupees per quintal per km (≈ ₹2.5 per tonne-km truck rate).
-  static const double transportRsPerQtlPerKm = 0.25;
+  // Default charges. These are only starting values: the Admin can change them
+  // in the app (Admin panel → Charges), stored in Firestore `config/fees`.
+  // See FeeConfig in services/app_state.dart.
 
-  /// ASSUMPTION: platform facilitation fee for settlement statements.
-  static const double platformFeePercent = 1.0;
+  /// Truck freight ≈ ₹3.5 per tonne-km (typical Indian range ₹2.5–5) = ₹0.35 per quintal per km.
+  static const double defaultTransportRsPerQtlPerKm = 0.35;
+
+  /// Platform fee on sale value. Mandi arhtiya commission is ~2.5% (Punjab/Haryana);
+  /// agri B2B platforms usually charge 1–2%.
+  static const double defaultPlatformFeePercent = 1.5;
+
+  /// Farm → collection point handling: loading/unloading (palledari), cleaning,
+  /// weighing and short local transport, per quintal.
+  static const double defaultLogisticsRsPerQtl = 20;
 
   /// Demo OTP until Firebase phone auth is connected.
   static const String demoOtp = '123456';

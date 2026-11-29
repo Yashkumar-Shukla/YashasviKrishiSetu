@@ -158,6 +158,7 @@ exports.acceptBid = onCall(async (req) => {
   const ref = db.collection('lots').doc(lotId);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    const feeCfg = (await tx.get(db.collection('config').doc('fees'))).data();
     if (!snap.exists) throw new HttpsError('not-found', 'Lot not found');
     const lot = snap.data();
     if (me.role !== 'admin' && !(lot.memberUids || []).includes(uid)) throw new HttpsError('permission-denied', 'Only pool members can accept');
@@ -171,7 +172,7 @@ exports.acceptBid = onCall(async (req) => {
       lotId, buyerUid: bid.buyerUid, buyerName: bid.buyerName,
       pricePerQtl: bid.pricePerQtl, quantityQtl: bid.quantityQtl,
       memberUids: lot.memberUids || [],
-      ...settlement(lot, bid),
+      ...settlement(lot, bid, feeCfg),
       createdAt: FieldValue.serverTimestamp(),
     });
   });

@@ -16,6 +16,33 @@ import 'backend.dart';
 import 'location_service.dart';
 import 'places_service.dart';
 
+/// Charges used for net-price and settlement calculations. Admin-editable.
+class FeeConfig {
+  double transportRsPerQtlPerKm;
+  double platformFeePercent;
+  double logisticsRsPerQtl;
+  FeeConfig({
+    this.transportRsPerQtlPerKm = AppConfig.defaultTransportRsPerQtlPerKm,
+    this.platformFeePercent = AppConfig.defaultPlatformFeePercent,
+    this.logisticsRsPerQtl = AppConfig.defaultLogisticsRsPerQtl,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'transportRsPerQtlPerKm': transportRsPerQtlPerKm,
+        'platformFeePercent': platformFeePercent,
+        'logisticsRsPerQtl': logisticsRsPerQtl,
+      };
+
+  factory FeeConfig.fromJson(Map<String, dynamic>? j) {
+    double v(String k, double d) => (j?[k] is num) ? (j![k] as num).toDouble() : d;
+    return FeeConfig(
+      transportRsPerQtlPerKm: v('transportRsPerQtlPerKm', AppConfig.defaultTransportRsPerQtlPerKm),
+      platformFeePercent: v('platformFeePercent', AppConfig.defaultPlatformFeePercent),
+      logisticsRsPerQtl: v('logisticsRsPerQtl', AppConfig.defaultLogisticsRsPerQtl),
+    );
+  }
+}
+
 /// Central app state (Phase 1: in-memory + mock data).
 /// Phase 3 replaces the lists below with Firestore streams; screens stay the same.
 class AppState extends ChangeNotifier {
@@ -30,6 +57,8 @@ class AppState extends ChangeNotifier {
   UserRole _pendingRole = UserRole.farmer;
   String _pendingMobile = '';
   bool authReady = false;
+
+  FeeConfig fees = FeeConfig();
 
   String lang = 'hi';
   bool languageChosen = false;
@@ -58,6 +87,8 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     lang = prefs.getString('lang') ?? 'hi';
+    final f = prefs.getString('fees');
+    if (f != null) fees = FeeConfig.fromJson(jsonDecode(f));
     languageChosen = prefs.containsKey('lang');
     backend = await Backend.init();
     if (online) {
@@ -97,6 +128,10 @@ class AppState extends ChangeNotifier {
           ..addAll(l);
         notifyListeners();
         await _loadMyLotNames();
+      }));
+      _subs.add(backend!.fees().listen((f) {
+        fees = FeeConfig.fromJson(f);
+        notifyListeners();
       }));
       _subs.add(backend!.requirements().listen((r) {
         requirements
@@ -202,6 +237,18 @@ class AppState extends ChangeNotifier {
     user = null;
     tab = 0;
     notifyListeners();
+  }
+
+  /// Admin: change charges for everyone (backend) or this device (demo).
+  Future<void> saveFees(FeeConfig f) async {
+    fees = f;
+    notifyListeners();
+    if (online) {
+      await backend!.saveFees(f.toJson());
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('fees', jsonEncode(f.toJson()));
+    }
   }
 
   // ------------------------------------------------------------ location

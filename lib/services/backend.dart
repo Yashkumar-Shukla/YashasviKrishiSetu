@@ -346,6 +346,15 @@ class Backend {
     }
   }
 
+  // ------------------------------------------------------------------ charges (config/fees)
+  Stream<Map<String, dynamic>?> fees() =>
+      _db.collection('config').doc('fees').snapshots().map((d) => d.data());
+
+  Future<void> saveFees(Map<String, dynamic> f) => _db
+      .collection('config')
+      .doc('fees')
+      .set({...f, 'updatedBy': uid, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+
   // ------------------------------------------------------------------ requirements
   Stream<List<BuyerRequirement>> requirements() => _db
       .collection('requirements')

@@ -85,6 +85,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ---------------- charges (transport rate, platform fee, logistics): admin-editable
+    match /config/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin()
+        && request.resource.data.platformFeePercent is number
+        && request.resource.data.platformFeePercent >= 0 && request.resource.data.platformFeePercent <= 20
+        && request.resource.data.transportRsPerQtlPerKm is number && request.resource.data.transportRsPerQtlPerKm >= 0
+        && request.resource.data.logisticsRsPerQtl is number && request.resource.data.logisticsRsPerQtl >= 0;
+    }
+
     match /counters/{id} {
       allow read, write: if false;
     }

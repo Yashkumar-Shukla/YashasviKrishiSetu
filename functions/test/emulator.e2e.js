@@ -33,6 +33,11 @@ async function client(uid) {
   await check('farmer cannot change role later', fs.setDoc(fs.doc(f1.db, 'users/f1'), { role: 'admin' }, { merge: true }), false);
   await check('buyer creates profile', fs.setDoc(fs.doc(b1.db, 'users/b1'), { role: 'buyer', name: 'B', orgName: 'Mills' }), true);
   await fs.setDoc(fs.doc(b2.db, 'users/b2'), { role: 'buyer', name: 'B2' });
+  await admin.firestore().doc('users/adm').set({ role: 'admin', name: 'Admin' });
+  const ad = await client('adm');
+  await check('farmer cannot change fees', fs.setDoc(fs.doc(f1.db, 'config/fees'), { platformFeePercent: 0, transportRsPerQtlPerKm: 0, logisticsRsPerQtl: 0 }), false);
+  await check('admin sets fees', fs.setDoc(fs.doc(ad.db, 'config/fees'), { platformFeePercent: 2, transportRsPerQtlPerKm: 0.35, logisticsRsPerQtl: 20 }), true);
+  await check('buyer reads fees', fs.getDoc(fs.doc(b1.db, 'config/fees')), true);
   const pref = fs.doc(fs.collection(f1.db, 'produce'));
   await check('farmer adds produce', fs.setDoc(pref, { farmerUid: 'f1', crop: 'Wheat', grade: 'A', quantityQtl: 40, status: 'listed', variety: 'HD', labVerified: false }), true);
   await check('farmer publishes place', fs.setDoc(fs.doc(f1.db, 'places/produce_' + pref.id), { type: 'farmer', ownerUid: 'f1', name: 'Yash', lat: 29.7, lng: 76.9, crop: 'Wheat', grade: 'A', quantityQtl: 40 }), true);
@@ -80,6 +85,7 @@ async function client(uid) {
   await check('bid after deal rejected', b2.call('placeBid', { lotId, pricePerQtl: 2700, quantityQtl: 10, validDays: 2 }), false);
   const s = (await admin.firestore().doc('settlements/' + lotId).get()).data();
   console.log('settlement', { sale: s.sale, fee: s.fee, net: s.net, shares: s.shares.length });
+  results.push([s.platformFeePercent === 2 && Math.abs(s.fee - s.sale * 0.02) < 0.01 ? 'PASS' : 'FAIL', 'settlement uses admin fee', s.platformFeePercent]);
   for (const x of results) console.log(x.join(' | '));
   console.log(results.filter((x) => x[0] === 'FAIL').length ? 'SOME FAILED' : 'ALL PASSED');
   process.exit(0);

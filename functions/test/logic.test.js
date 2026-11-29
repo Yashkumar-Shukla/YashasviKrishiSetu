@@ -17,7 +17,8 @@ test('rejects bad bids', () => {
 test('settlement shares add up', () => {
   const s = settlement(lot, { pricePerQtl: 2600, quantityQtl: 210 });
   assert.strictEqual(s.sale, 546000);
-  assert.strictEqual(s.fee, 5460);
+  assert.strictEqual(s.fee, 8190); // default 1.5%
+  assert.strictEqual(settlement(lot, { pricePerQtl: 2600, quantityQtl: 210 }, { platformFeePercent: 1 }).fee, 5460);
   const sum = s.shares.reduce((t, x) => t + x.amount, 0);
   assert.ok(Math.abs(sum - s.net) <= 2);
 });

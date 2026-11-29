@@ -86,6 +86,22 @@ flutter build appbundle --release --dart-define-from-file=firebase.env.json
 
 ---
 
+## Charges (transport, platform fee, logistics) kaise badlein
+
+Default values (andaaze, Indian agri market ke hisaab se):
+
+| Charge | Default | Kis basis pe |
+|---|---|---|
+| Transport rate | ₹0.35 / quintal / km | truck bhaada lagbhag ₹2.5–5 per tonne-km |
+| Platform fee | 1.5% | mandi arhtiya ~2.5% leta hai; agri B2B platforms 1–2% |
+| Handling + local logistics | ₹20 / quintal | palledari (load/unload), safai, tolai, gaon se collection point |
+
+Badalne ke 2 tareeke:
+1. **App se:** Admin login → Home (Admin panel) → **Charges → Badlein** → Save. Turant sab users ke liye lagu.
+2. **Firebase console se:** Firestore → `config` → `fees` document → `transportRsPerQtlPerKm`, `platformFeePercent`, `logisticsRsPerQtl` edit karo.
+
+Naye deal ka settlement naye charges se banega; purane settlements nahi badlte.
+
 ## Access — kaun kya dekh sakta hai
 
 | Kaun | Kahan se | Kya kar sakta hai |

@@ -35,8 +35,10 @@ deal + settlement, daily Agmarknet mandi-price import, and security rules that h
 
 * Sample data: farmers, labs, collection centres, logistics companies and phone numbers are **fictional**,
   around Karnal/Kaithal (Haryana). If your GPS is far away the app generates labelled "demo" entries near you.
-* Transport cost for "net price": **₹0.25 per quintal per km** — `lib/utils/constants.dart`.
-* Platform fee **1%**, logistics deduction **₹15/qtl** in settlement.
+* Charges (Admin can change them any time: app → Admin panel → Charges, stored in Firestore `config/fees`):
+  transport **₹0.35 per quintal per km** (≈ ₹3.5/tonne-km truck freight), platform fee **1.5%**
+  (arhtiya commission is ~2.5%; agri B2B platforms charge 1–2%), handling + local logistics **₹20/qtl**.
+  Defaults live in `lib/utils/constants.dart` and `functions/logic.js`.
 * Sample mandi prices are indicative, not real. Use a data.gov.in key for real prices.
 
 ## Setup (Windows)
