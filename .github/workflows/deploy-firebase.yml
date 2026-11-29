@@ -62,6 +62,7 @@ jobs:
           if ! jq -e . "$RUNNER_TEMP/sa.json" >/dev/null 2>&1; then
             echo "::error::FIREBASE_SERVICE_ACCOUNT is not valid JSON. Paste the whole downloaded key file, from { to }."; exit 1
           fi
+          echo "Top-level fields in the key (names only): $(jq -r 'if type=="object" then keys|join(", ") else type end' "$RUNNER_TEMP/sa.json")"
           TYPE=$(jq -r '.type // "missing"' "$RUNNER_TEMP/sa.json")
           echo "Key type: $TYPE, key project: $(jq -r '.project_id // "missing"' "$RUNNER_TEMP/sa.json")"
           if [ "$TYPE" != "service_account" ] || [ "$(jq -r '.private_key // ""' "$RUNNER_TEMP/sa.json")" = "" ]; then
