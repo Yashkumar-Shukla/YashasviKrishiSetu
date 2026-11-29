@@ -1,0 +1,123 @@
+# YashasviKrishiSetu — Backend setup aur access guide (Hinglish)
+
+App do mode mein chalta hai:
+
+| Mode | Kab | Data |
+|---|---|---|
+| **Demo** | Firebase settings nahi di | Sample data, OTP `123456`, phone mein hi rehta hai |
+| **Live (Firebase)** | `firebase.env.json` ya `flutterfire configure` ke saath | Asli SMS OTP, cloud database, sab users ka data ek jagah |
+
+Backend = **Firebase** (Google): Login (Phone OTP) + Firestore database + Cloud Functions (server pe bidding / pooling ke rules) + roz shaam 7 baje mandi bhav import.
+
+---
+
+## Step 1 — Firebase project banao (10 min)
+
+1. https://console.firebase.google.com → **Add project** → naam `yashasvi-krishisetu`.
+2. Left menu **Build → Authentication → Get started → Sign-in method → Phone → Enable**.
+   - Testing ke liye: *Phone numbers for testing* mein apna number + code (jaise `123456`) daal sakte ho, SMS nahi jayega.
+3. **Build → Firestore Database → Create database** → location **asia-south1 (Mumbai)** → *production mode*.
+4. **Upgrade to Blaze plan** (Settings → Usage and billing). Cloud Functions aur SMS ke liye zaroori hai.
+   Chhote level pe free quota mein hi chalta hai; ek **budget alert** (jaise ₹500) zaroor laga do.
+
+## Step 2 — Android app jodo
+
+1. Project overview → **Add app → Android**.
+   - Package name: `com.yashasvikrishisetu.yashasvi_krishisetu`
+   - **SHA-1 aur SHA-256** daalna zaroori hai (Phone OTP ke liye). Windows pe:
+     ```
+     cd android
+     gradlew signingReport
+     ```
+     `debug` variant ke SHA1 / SHA-256 copy karke Firebase mein daalo. Play Store release ke baad
+     Play Console → App integrity se wale SHA bhi daalna.
+2. `firebase.env.example.json` ko copy karke `firebase.env.json` banao, aur values bharo.
+   Firebase console → Project settings → Your apps → Android app → **google-services.json** download karo, usme se:
+   `api_key.current_key` → FIREBASE_API_KEY, `mobilesdk_app_id` → FIREBASE_APP_ID,
+   `project_number` → FIREBASE_MESSAGING_SENDER_ID, `project_id` → FIREBASE_PROJECT_ID,
+   `storage_bucket` → FIREBASE_STORAGE_BUCKET.
+   Ye file GitHub pe **mat daalna** (.gitignore mein already hai). (`flutterfire configure` use mat karna —
+   wo `lib/firebase_options.dart` ko overwrite kar dega.)
+
+## Step 3 — Database rules + Cloud Functions deploy
+
+Node.js 22 install karo (https://nodejs.org), phir project folder mein:
+
+```
+npm install -g firebase-tools
+firebase login
+firebase use --add            (apna project chuno)
+cd functions && npm install && cd ..
+firebase deploy --only firestore:rules,firestore:indexes
+firebase functions:secrets:set DATA_GOV_IN_API_KEY     (data.gov.in ki API key paste karo)
+firebase deploy --only functions
+```
+
+data.gov.in key: https://data.gov.in → Sign up → My Account → **Generate API key** (free).
+
+## Step 4 — Sample centres load karo + apne aap ko Admin banao
+
+1. Firebase console → Project settings → **Service accounts → Generate new private key** →
+   file ko `functions/scripts/service-account.json` naam se save karo (GitHub pe mat daalna).
+2. ```
+   cd functions
+   npm run seed
+   ```
+   Isse sample testing centres, collection centres, logistics aur sample farmers `places` mein aa jayenge.
+   Baad mein asli partners Firebase console → Firestore → `places` mein add/edit kar sakte ho
+   (fields: `type` = testingCenter / collectionCenter / logistics / farmer, `name`, `lat`, `lng`, `address`, `phone`, `services`, `capacity`, `ratePerKm`).
+3. App mein apne number se ek baar login + registration karo (farmer ya buyer chuno), phir:
+   ```
+   node scripts/make-admin.js 98XXXXXXXX
+   ```
+   App se logout/login karo → ab Home pe **Admin panel** dikhega. Quality agent banane ke liye:
+   `node scripts/make-admin.js 98XXXXXXXX agent`
+
+## Step 5 — App chalao
+
+```
+flutter pub get
+flutter run --dart-define-from-file=firebase.env.json
+```
+Play Store ke liye:
+```
+flutter build appbundle --release --dart-define-from-file=firebase.env.json
+```
+
+---
+
+## Access — kaun kya dekh sakta hai
+
+| Kaun | Kahan se | Kya kar sakta hai |
+|---|---|---|
+| **Aap (owner)** | https://console.firebase.google.com | Saara data dekhna/edit karna (Firestore), users (Authentication), logs (Functions), billing |
+| **Admin** (app mein) | App → login | Saare lots, bids, requirements; deal accept kar sakta hai; farmer names dekh sakta hai |
+| **Farmer** | App | Apni produce, aas-paas ke farmers/centres, pool banana, apne lot pe bid accept karna |
+| **Buyer / Exporter** | App | Lots dekhna (farmer ka naam/phone **chhupa** rehta hai), bid lagana, requirement post karna |
+| **Team member ko console access** | Firebase console → Project settings → **Users and permissions → Add member** | Role "Viewer" (sirf dekhna) ya "Editor" |
+
+Security rules (`firestore.rules`) ye sab server pe enforce karte hain — app ko tod ke bhi koi buyer farmer ka data nahi padh sakta, aur bids/deals sirf Cloud Functions likhte hain.
+
+## Database structure (Firestore)
+
+| Collection | Kya hai |
+|---|---|
+| `users/{uid}` | profile, role, location |
+| `produce/{id}` | farmer ki fasal listing |
+| `places/{id}` | farmers (pooling ke liye), testing / collection centres, logistics |
+| `lots/{lotId}` | pooled lot + bids (sirf server likhta hai) |
+| `lots/{lotId}/private/names` | farmer names — sirf members, admin, jeeta hua buyer |
+| `requirements/{id}` | buyer ki requirements |
+| `settlements/{lotId}` | deal ke baad hisaab (fee, logistics, farmer-wise share) |
+| `mandi_prices/{fasal}/days/{date}` | roz ke mandi bhav (Agmarknet) |
+
+## Test kaise karein
+
+* App: `flutter test`
+* Functions logic: `cd functions && npm test`
+* Rules + functions end-to-end (emulator, Java chahiye): `cd functions && npm run test:e2e`
+
+## Kharcha (andaaza)
+
+Shuru mein (kuch sau users) Firebase ka free quota kaafi hai. Phone OTP SMS ka charge India mein lagta hai
+(Firebase pricing page dekho). Isliye budget alert zaroor lagao.
