@@ -58,6 +58,18 @@ jobs:
         run: |
           if [ -z "$SA" ]; then echo "Add the FIREBASE_SERVICE_ACCOUNT repository secret (see BACKEND_SETUP.md)"; exit 1; fi
           echo "$SA" > "$RUNNER_TEMP/sa.json"
+          # Check the key without printing it: it must be a service-account key, not google-services.json
+          if ! jq -e . "$RUNNER_TEMP/sa.json" >/dev/null 2>&1; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not valid JSON. Paste the whole downloaded key file, from { to }."; exit 1
+          fi
+          TYPE=$(jq -r '.type // "missing"' "$RUNNER_TEMP/sa.json")
+          echo "Key type: $TYPE, key project: $(jq -r '.project_id // "missing"' "$RUNNER_TEMP/sa.json")"
+          if [ "$TYPE" != "service_account" ] || [ "$(jq -r '.private_key // ""' "$RUNNER_TEMP/sa.json")" = "" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not a service-account key. Use Firebase Console > Project settings > Service accounts > Generate new private key (not google-services.json)."; exit 1
+          fi
+          if [ "$(jq -r .project_id "$RUNNER_TEMP/sa.json")" != "$PROJECT_ID" ]; then
+            echo "::error::The key belongs to a different Firebase project than $PROJECT_ID."; exit 1
+          fi
           cp "$RUNNER_TEMP/sa.json" functions/scripts/service-account.json
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
 
