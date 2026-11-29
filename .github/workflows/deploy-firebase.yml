@@ -1,0 +1,89 @@
+name: Deploy Firebase backend
+
+# Deploys database rules, indexes and Cloud Functions to the Firebase project
+# named in firebase.env.json. Runs on push to main (backend files) or by hand:
+# GitHub → Actions → "Deploy Firebase backend" → Run workflow.
+#
+# Required repository secret:  FIREBASE_SERVICE_ACCOUNT  (service-account JSON key, see BACKEND_SETUP.md)
+# Optional repository secret:  DATA_GOV_IN_API_KEY       (for daily mandi prices)
+on:
+  workflow_dispatch:
+    inputs:
+      seed_sample_places:
+        description: 'Load sample testing / collection centres and logistics into the database'
+        type: boolean
+        default: false
+      make_admin_mobile:
+        description: 'Make this 10-digit mobile number an Admin (must have registered in the app first)'
+        type: string
+        default: ''
+  push:
+    branches: [main]
+    paths:
+      - 'firestore.rules'
+      - 'firestore.indexes.json'
+      - 'firebase.json'
+      - 'functions/**'
+      - '.github/workflows/deploy-firebase.yml'
+
+concurrency: firebase-deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Install and test functions
+        working-directory: functions
+        run: |
+          npm ci
+          npm test
+
+      - name: Read project id
+        run: |
+          if [ ! -f firebase.env.json ]; then echo "firebase.env.json missing"; exit 1; fi
+          echo "PROJECT_ID=$(jq -r .FIREBASE_PROJECT_ID firebase.env.json)" >> "$GITHUB_ENV"
+
+      - name: Service account
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then echo "Add the FIREBASE_SERVICE_ACCOUNT repository secret (see BACKEND_SETUP.md)"; exit 1; fi
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          cp "$RUNNER_TEMP/sa.json" functions/scripts/service-account.json
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+
+      - name: Mandi price API key (Secret Manager)
+        env:
+          KEY: ${{ secrets.DATA_GOV_IN_API_KEY }}
+        run: |
+          FB="npx --yes firebase-tools@14"
+          if [ -n "$KEY" ]; then
+            printf "%s" "$KEY" | $FB functions:secrets:set DATA_GOV_IN_API_KEY --data-file=- --project "$PROJECT_ID" --non-interactive --force
+          elif ! $FB functions:secrets:get DATA_GOV_IN_API_KEY --project "$PROJECT_ID" --non-interactive >/dev/null 2>&1; then
+            # placeholder so the functions can deploy; mandi import simply skips until a real key is added
+            printf "not-set" | $FB functions:secrets:set DATA_GOV_IN_API_KEY --data-file=- --project "$PROJECT_ID" --non-interactive --force
+          fi
+
+      - name: Deploy rules, indexes and functions
+        run: npx --yes firebase-tools@14 deploy --only firestore,functions --project "$PROJECT_ID" --non-interactive --force
+
+      - name: Seed sample places
+        if: ${{ inputs.seed_sample_places }}
+        working-directory: functions
+        run: node scripts/seed.js
+
+      - name: Make admin
+        if: ${{ inputs.make_admin_mobile != '' }}
+        working-directory: functions
+        env:
+          MOBILE: ${{ inputs.make_admin_mobile }}
+        run: node scripts/make-admin.js "$MOBILE"

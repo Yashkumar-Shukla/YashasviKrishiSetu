@@ -182,6 +182,7 @@ exports.acceptBid = onCall(async (req) => {
 // ------------------------------------------------------------------ mandi prices
 async function importMandiPrices(apiKey) {
   const result = {};
+  if (!apiKey || apiKey === 'not-set') return { skipped: 'DATA_GOV_IN_API_KEY not set' };
   for (const [crop, agName] of Object.entries(COMMODITIES)) {
     const url = new URL(`https://api.data.gov.in/resource/${AGMARKNET_RESOURCE}`);
     url.search = new URLSearchParams({ 'api-key': apiKey, format: 'json', limit: '2000', 'filters[commodity]': agName });

@@ -1,0 +1,71 @@
+name: Build Android APK
+
+# Runs on every push to main that touches the app, or by hand:
+# GitHub → Actions → "Build Android APK" → Run workflow.
+# Download the APK from the finished run's "Artifacts" section.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'firebase.env.json'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+      # Optional release signing (needed for Play Store). Add these repository secrets:
+      # ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+      - name: Set up release signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > android/app/upload-keystore.jks
+            printf "storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > android/key.properties
+            echo "Release signing key configured."
+          else
+            echo "No signing secrets: APK will be signed with a debug key (OK for testing)."
+          fi
+
+      - name: Build APK
+        run: |
+          DEFINES=""
+          if [ -f firebase.env.json ]; then DEFINES="--dart-define-from-file=firebase.env.json"; fi
+          flutter build apk --release $DEFINES
+
+      - name: Show signing certificate (add these SHA values in Firebase → Android app)
+        run: keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -E "SHA1|SHA256" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YashasviKrishiSetu-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
