@@ -1,5 +1,7 @@
 # YashasviKrishiSetu (यशस्वी कृषिसेतु)
 
+**Farm to export.**
+
 Farmer–buyer agricultural marketplace app (Flutter, Android-first), built from the
 *Krishi Setu AI App Development Guide*, branded as **YashasviKrishiSetu**.
 
