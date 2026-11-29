@@ -1,0 +1,8 @@
+{
+  "name": "krishi-setu-backend",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node --no-warnings src/server.js", "dev": "node --no-warnings --watch src/server.js" },
+  "dependencies": { "express": "4.21.2" }
+}
