@@ -48,7 +48,8 @@ app.*.map.json
 .widget_preview/
 
 # Secrets — never commit
-firebase.env.json
+# firebase.env.json is committed on purpose: it only holds the public app config
+# (the same values ship inside every APK). Never put service-account keys in it.
 functions/scripts/service-account*.json
 android/key.properties
 *.jks
