@@ -22,7 +22,7 @@ Repo mein 2 automatic workflows hain (GitHub → **Actions** tab):
 
 Iske liye ek baar ye karna hai:
 1. Neeche Step 1–2 (Firebase project + Android app) aur `firebase.env.json` repo mein (main ye kar deta hoon, bas `google-services.json` bhejo).
-2. **Deploy key banao:** https://console.cloud.google.com/iam-admin/serviceaccounts?project=APNA_PROJECT_ID →
+2. **Deploy key banao:** https://console.cloud.google.com/iam-admin/serviceaccounts?project=yashasvikrishisetu →
    **Create service account** → naam `github-deploy` → role **Owner** → Done →
    us account pe click → **Keys → Add key → Create new key → JSON** → file download hogi.
 3. GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**:
@@ -52,7 +52,7 @@ Android app → *Add fingerprint* mein daal do (OTP smoothly chalega).
 ## Step 2 — Android app jodo
 
 1. Project overview → **Add app → Android**.
-   - Package name: `com.yashasvikrishisetu.yashasvi_krishisetu`
+   - Package name: `com.YashasviKrishiSetu`
    - **SHA-1 aur SHA-256** daalna zaroori hai (Phone OTP ke liye). Windows pe:
      ```
      cd android
