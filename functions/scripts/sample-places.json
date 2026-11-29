@@ -1,0 +1,275 @@
+[
+ {
+  "id": "F101",
+  "type": "farmer",
+  "name": "Ramesh Kumar",
+  "lat": 29.712,
+  "lng": 76.965,
+  "address": "Gharaunda, Karnal",
+  "phone": "+919000000101",
+  "crop": "Wheat",
+  "grade": "A",
+  "quantityQtl": 50.0,
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "F102",
+  "type": "farmer",
+  "name": "Sukhwinder Singh",
+  "lat": 29.651,
+  "lng": 77.031,
+  "address": "Nilokheri, Karnal",
+  "phone": "+919000000102",
+  "crop": "Wheat",
+  "grade": "A",
+  "quantityQtl": 35.0,
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "F103",
+  "type": "farmer",
+  "name": "Anita Devi",
+  "lat": 29.745,
+  "lng": 76.902,
+  "address": "Assandh Road, Karnal",
+  "phone": "+919000000103",
+  "crop": "Wheat",
+  "grade": "A",
+  "quantityQtl": 80.0,
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "F104",
+  "type": "farmer",
+  "name": "Mahavir Saini",
+  "lat": 29.62,
+  "lng": 76.94,
+  "address": "Indri, Karnal",
+  "phone": "+919000000104",
+  "crop": "Wheat",
+  "grade": "A",
+  "quantityQtl": 45.0,
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "F105",
+  "type": "farmer",
+  "name": "Gurpreet Kaur",
+  "lat": 29.81,
+  "lng": 76.42,
+  "address": "Kaithal",
+  "phone": "+919000000105",
+  "crop": "Paddy (Basmati)",
+  "grade": "A",
+  "quantityQtl": 120.0,
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "F106",
+  "type": "farmer",
+  "name": "Jagdish Rana",
+  "lat": 29.96,
+  "lng": 76.85,
+  "address": "Thanesar, Kurukshetra",
+  "phone": "+919000000106",
+  "crop": "Paddy (Basmati)",
+  "grade": "A",
+  "quantityQtl": 60.0,
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "F107",
+  "type": "farmer",
+  "name": "Sunita Yadav",
+  "lat": 29.4,
+  "lng": 76.98,
+  "address": "Panipat",
+  "phone": "+919000000107",
+  "crop": "Mustard",
+  "grade": "A",
+  "quantityQtl": 25.0,
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "F108",
+  "type": "farmer",
+  "name": "Balwant Malik",
+  "lat": 29.69,
+  "lng": 77.08,
+  "address": "Karnal East",
+  "phone": "+919000000108",
+  "crop": "Paddy (Non-Basmati)",
+  "grade": "B",
+  "quantityQtl": 70.0,
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "T201",
+  "type": "testingCenter",
+  "name": "Krishi Gunvatta Pariksha Kendra",
+  "lat": 29.695,
+  "lng": 76.98,
+  "address": "Near Anaj Mandi, Karnal",
+  "phone": "+919000000201",
+  "rating": 4.5,
+  "services": [
+   "Moisture",
+   "Foreign matter",
+   "Broken grains",
+   "Protein"
+  ],
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "T202",
+  "type": "testingCenter",
+  "name": "Kisan Grain Analysis Lab",
+  "lat": 29.805,
+  "lng": 76.405,
+  "address": "Kaithal",
+  "phone": "+919000000202",
+  "rating": 4.2,
+  "services": [
+   "Moisture",
+   "Aflatoxin",
+   "Grain length (Basmati)",
+   "Pesticide residue"
+  ],
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "T203",
+  "type": "testingCenter",
+  "name": "Soil & Seed Testing Lab (Govt.)",
+  "lat": 29.97,
+  "lng": 76.88,
+  "address": "Kurukshetra",
+  "phone": "+919000000203",
+  "rating": 4.0,
+  "services": [
+   "Soil health",
+   "Seed germination",
+   "Moisture"
+  ],
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "C301",
+  "type": "collectionCenter",
+  "name": "YKS Collection Point – Karnal",
+  "lat": 29.68,
+  "lng": 77.0,
+  "address": "GT Road, Karnal",
+  "phone": "+919000000301",
+  "rating": 4.4,
+  "services": [
+   "Weighing",
+   "Cleaning",
+   "Bagging"
+  ],
+  "capacity": "2,000 MT",
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "C302",
+  "type": "collectionCenter",
+  "name": "Gramin Bhandaran Kendra",
+  "lat": 29.79,
+  "lng": 76.43,
+  "address": "Kaithal Bypass",
+  "phone": "+919000000302",
+  "rating": 4.1,
+  "services": [
+   "Warehouse",
+   "Fumigation",
+   "Warehouse receipt"
+  ],
+  "capacity": "5,000 MT",
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "C303",
+  "type": "collectionCenter",
+  "name": "Anaj Sangrah Kendra – Panipat",
+  "lat": 29.395,
+  "lng": 76.97,
+  "address": "Panipat",
+  "phone": "+919000000303",
+  "rating": 3.9,
+  "services": [
+   "Weighing",
+   "Storage"
+  ],
+  "capacity": "1,200 MT",
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "L401",
+  "type": "logistics",
+  "name": "Haryana Kisan Transport",
+  "lat": 29.67,
+  "lng": 76.97,
+  "address": "Transport Nagar, Karnal",
+  "phone": "+919000000401",
+  "rating": 4.3,
+  "services": [
+   "Truck 9T",
+   "Truck 16T",
+   "Tractor-trolley"
+  ],
+  "capacity": "14 vehicles",
+  "ratePerKm": 38.0,
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "L402",
+  "type": "logistics",
+  "name": "Setu Freight Movers",
+  "lat": 29.82,
+  "lng": 76.39,
+  "address": "Kaithal",
+  "phone": "+919000000402",
+  "rating": 4.0,
+  "services": [
+   "Truck 21T",
+   "Container (export)"
+  ],
+  "capacity": "8 vehicles",
+  "ratePerKm": 52.0,
+  "sample": true,
+  "active": true
+ },
+ {
+  "id": "L403",
+  "type": "logistics",
+  "name": "Gaon Se Mandi Logistics",
+  "lat": 29.41,
+  "lng": 76.95,
+  "address": "Panipat",
+  "phone": "+919000000403",
+  "rating": 4.6,
+  "services": [
+   "Pickup 2T",
+   "Truck 9T"
+  ],
+  "capacity": "20 vehicles",
+  "ratePerKm": 26.0,
+  "sample": true,
+  "active": true
+ }
+]

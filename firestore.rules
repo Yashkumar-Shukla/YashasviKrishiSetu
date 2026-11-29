@@ -1,0 +1,102 @@
+rules_version = '2';
+
+// YashasviKrishiSetu security rules.
+// Principle: farmer personal data is never exposed to buyers; money-related
+// writes (lots, bids, deals, settlements) only happen in Cloud Functions.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function role() { return hasProfile() ? me().role : ''; }
+    function isAdmin() { return role() == 'admin'; }
+    function isFarmer() { return role() == 'farmer'; }
+    function isBuyer() { return role() in ['buyer', 'exporter']; }
+
+    // ---------------- users: own profile only; role can be self-chosen once (not admin/agent)
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role in ['farmer', 'buyer', 'exporter'];
+      allow update: if signedIn() && (
+        isAdmin() ||
+        (request.auth.uid == uid && request.resource.data.role == resource.data.role)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ---------------- produce listings: farmer owns them; buyers don't read raw listings
+    match /produce/{id} {
+      allow read: if signedIn() && (resource.data.farmerUid == request.auth.uid || isAdmin() || role() == 'agent');
+      allow create: if isFarmer() && request.resource.data.farmerUid == request.auth.uid
+        && request.resource.data.quantityQtl is number && request.resource.data.quantityQtl > 0
+        && request.resource.data.status == 'listed';
+      allow update: if signedIn() && (isAdmin() || role() == 'agent' ||
+        (resource.data.farmerUid == request.auth.uid && request.resource.data.farmerUid == request.auth.uid
+         && request.resource.data.labVerified == resource.data.labVerified));
+      allow delete: if signedIn() && (resource.data.farmerUid == request.auth.uid || isAdmin());
+    }
+
+    // ---------------- nearby places
+    // Centres / logistics: everyone signed in can read; only admins write.
+    // Farmer entries (for pooling): visible to other farmers and admins only, never buyers.
+    match /places/{id} {
+      allow read: if signedIn() && (resource.data.type != 'farmer' || isFarmer() || isAdmin() || role() == 'agent');
+      allow create, update: if isAdmin() ||
+        (isFarmer() && request.resource.data.type == 'farmer' && request.resource.data.ownerUid == request.auth.uid
+         && (resource == null || resource.data.ownerUid == request.auth.uid));
+      allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
+    }
+
+    // ---------------- lots: readable by all signed-in users; written only by Cloud Functions
+    match /lots/{lotId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+
+      match /private/{doc} {
+        allow read: if signedIn() && (
+          isAdmin() ||
+          request.auth.uid in get(/databases/$(database)/documents/lots/$(lotId)).data.memberUids ||
+          request.auth.uid == get(/databases/$(database)/documents/lots/$(lotId)).data.get('winnerUid', '')
+        );
+        allow write: if isAdmin();
+      }
+    }
+
+    // ---------------- buyer requirements
+    match /requirements/{id} {
+      allow read: if signedIn();
+      allow create: if isBuyer() && request.resource.data.buyerUid == request.auth.uid
+        && request.resource.data.quantityQtl is number && request.resource.data.quantityQtl > 0;
+      allow update, delete: if signedIn() && (resource.data.buyerUid == request.auth.uid || isAdmin());
+    }
+
+    // ---------------- settlements: lot members, winning buyer, admin
+    match /settlements/{lotId} {
+      allow read: if signedIn() && (isAdmin() || request.auth.uid in resource.data.memberUids
+        || request.auth.uid == resource.data.buyerUid);
+      allow write: if false; // Cloud Functions only
+    }
+
+    // ---------------- mandi prices: public read for signed-in users, server writes
+    match /mandi_prices/{commodity}/{rest=**} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // ---------------- charges (transport rate, platform fee, logistics): admin-editable
+    match /config/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin()
+        && request.resource.data.platformFeePercent is number
+        && request.resource.data.platformFeePercent >= 0 && request.resource.data.platformFeePercent <= 20
+        && request.resource.data.transportRsPerQtlPerKm is number && request.resource.data.transportRsPerQtlPerKm >= 0
+        && request.resource.data.logisticsRsPerQtl is number && request.resource.data.logisticsRsPerQtl >= 0;
+    }
+
+    match /counters/{id} {
+      allow read, write: if false;
+    }
+  }
+}
