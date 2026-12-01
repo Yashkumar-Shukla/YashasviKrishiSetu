@@ -5,6 +5,11 @@ name: Build Android APK
 # Download the APK from the finished run's "Artifacts" section.
 on:
   workflow_dispatch:
+    inputs:
+      demo_mode:
+        description: 'Investor demo: build without Firebase (sample data, OTP 123456) and publish it as the "demo" release'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -15,6 +20,9 @@ on:
       - 'pubspec.lock'
       - 'firebase.env.json'
       - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write   # lets the demo build publish its APK as a GitHub release
 
 jobs:
   build:
@@ -58,7 +66,9 @@ jobs:
       - name: Build APK
         run: |
           DEFINES=""
-          if [ -f firebase.env.json ]; then DEFINES="--dart-define-from-file=firebase.env.json"; fi
+          if [ "${{ inputs.demo_mode }}" = "true" ]; then
+            echo "Demo mode: building without Firebase."
+          elif [ -f firebase.env.json ]; then DEFINES="--dart-define-from-file=firebase.env.json"; fi
           flutter build apk --release $DEFINES
 
       - name: Show signing certificate (add these SHA values in Firebase → Android app)
@@ -69,3 +79,17 @@ jobs:
           name: YashasviKrishiSetu-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
+
+      - name: Publish demo APK as the "demo" release
+        if: ${{ inputs.demo_mode }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk YashasviKrishiSetu-demo.apk
+          NOTES="Investor demo build (sample data, no login setup needed). Login: any 10-digit mobile number, OTP 123456. Built from ${GITHUB_SHA::7}."
+          if gh release view demo >/dev/null 2>&1; then
+            gh release upload demo YashasviKrishiSetu-demo.apk --clobber
+            gh release edit demo --notes "$NOTES"
+          else
+            gh release create demo YashasviKrishiSetu-demo.apk --title "YashasviKrishiSetu demo APK" --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
+          fi

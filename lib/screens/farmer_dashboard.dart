@@ -60,7 +60,7 @@ class FarmerDashboard extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${context.tr('namaste')}, ${u.name} 🙏',
+            Text('${context.tr('namaste')}, ${u.name}',
                 style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
             Text('${context.tr('farmer_id')}: ${u.id}', style: const TextStyle(color: Colors.white70)),
@@ -116,7 +116,7 @@ class FarmerDashboard extends StatelessWidget {
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PoolingScreen())),
           ),
         ),
-        SectionTitle(context.tr('nearby'), trailing: TextButton(onPressed: () => s.setTab(Tabs.nearby), child: const Text('→'))),
+        SectionTitle(context.tr('nearby'), trailing: TextButton(onPressed: () => s.setTab(Tabs.nearby), child: const Icon(Icons.arrow_forward))),
         if (testing != null)
           _NearestTile(icon: Icons.science, label: context.tr('nearest_testing'), name: testing.place.name,
               km: testing.distanceKm, lat: testing.place.lat, lng: testing.place.lng),

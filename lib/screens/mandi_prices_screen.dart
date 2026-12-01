@@ -129,7 +129,7 @@ class _Body extends StatelessWidget {
       InfoBanner(
         data.live
             ? '${context.tr('live_data')}${data.historyIsSample ? ' · correlation: ${context.tr('sample_data')}' : ''}'
-            : '${context.tr('sample_data')} · Agmarknet API key → live',
+            : '${context.tr('sample_data')} · Agmarknet API key: live',
         icon: data.live ? Icons.cloud_done : Icons.science_outlined,
         color: data.live ? AppColors.green : AppColors.saffron,
       ),

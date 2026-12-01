@@ -210,7 +210,7 @@ class AppState extends ChangeNotifier {
   /// Verifies OTP and signs in. Returns an error message or null.
   Future<String?> verifyOtp(String otp) async {
     if (online) return backend!.verifyOtp(otp); // auth listener loads the profile
-    if (otp != AppConfig.demoOtp) return 'OTP ✗';
+    if (otp != AppConfig.demoOtp) return 'Wrong OTP';
     user = UserProfile(id: _newPublicId(_pendingRole), mobile: _pendingMobile, role: _pendingRole);
     notifyListeners();
     return null;
@@ -222,6 +222,7 @@ class AppState extends ChangeNotifier {
     } else {
       final prefs = await SharedPreferences.getInstance();
       if (user != null) await prefs.setString('user', jsonEncode(user!.toJson()));
+      _seedOwnProduce();
     }
     _notify('Welcome to YashasviKrishiSetu, ${user?.name}!');
     notifyListeners();
@@ -416,7 +417,30 @@ class AppState extends ChangeNotifier {
   void _notify(String text) => notifications.insert(0, AppNotification(text));
 
   // ------------------------------------------------------------ seed (mock)
+  /// Demo mode: give a new farmer one sample listing so the dashboard and the
+  /// "create pool" flow have something to show straight away.
+  void _seedOwnProduce() {
+    final u = user;
+    if (u == null || u.role != UserRole.farmer || produces.isNotEmpty) return;
+    produces.add(Produce(
+      id: 'P${100 + _rnd.nextInt(899)}',
+      farmerId: u.id,
+      farmerName: u.name,
+      crop: 'Wheat',
+      variety: 'HD-2967',
+      quantityQtl: 60,
+      harvestYear: DateTime.now().year,
+      moisturePct: 11.8,
+      grade: 'A',
+      expectedPrice: 2600,
+      lat: lat,
+      lng: lng,
+      village: u.village.isNotEmpty ? u.village : 'Gharaunda',
+    ));
+  }
+
   void _seed() {
+    _seedOwnProduce();
     if (lots.isNotEmpty) return;
     final now = DateTime.now();
     lots.addAll([

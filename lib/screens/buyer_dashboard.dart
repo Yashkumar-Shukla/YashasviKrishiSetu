@@ -71,7 +71,7 @@ class BuyerDashboard extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.assignment, color: AppColors.navy),
               title: Text('${r.quantityQtl.toStringAsFixed(0)} qtl ${cropLabel(context, r.crop)} · ${context.tr('grade')} ${r.grade}'),
-              subtitle: Text('${r.buyerName} → ${r.deliveryLocation}${r.targetPrice != null ? ' · ${rupees(r.targetPrice!)}' : ''}'),
+              subtitle: Text('${r.buyerName} · ${r.deliveryLocation}${r.targetPrice != null ? ' · ${rupees(r.targetPrice!)}' : ''}'),
             ),
           ),
       ]),

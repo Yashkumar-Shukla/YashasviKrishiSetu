@@ -80,7 +80,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
           child: ListTile(
             leading: const Icon(Icons.verified, color: AppColors.green),
             title: Text(lot.qualityNote.isEmpty ? '—' : lot.qualityNote),
-            subtitle: lot.collectionCenter != null ? Text('📦 ${lot.collectionCenter}') : null,
+            subtitle: lot.collectionCenter != null ? Text('${lot.collectionCenter}') : null,
           ),
         ),
         if (lot.status == LotStatus.forming &&

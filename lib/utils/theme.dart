@@ -24,6 +24,7 @@ ThemeData buildTheme() {
   final base = ThemeData(useMaterial3: true).textTheme.apply(fontFamilyFallback: const ['NotoSansDevanagari']);
   return ThemeData(
     useMaterial3: true,
+    fontFamilyFallback: const ['NotoSansDevanagari'],
     textTheme: base,
     colorScheme: scheme,
     scaffoldBackgroundColor: const Color(0xFFFBF6EA),
@@ -47,7 +48,7 @@ ThemeData buildTheme() {
         backgroundColor: AppColors.saffron,
         foregroundColor: Colors.white,
         minimumSize: const Size(48, 50),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, fontFamilyFallback: ['NotoSansDevanagari']),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
