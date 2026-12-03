@@ -59,3 +59,9 @@ jobs:
           DATA_GOV_IN_API_KEY: ${{ secrets.DATA_GOV_IN_API_KEY }}
           BACKFILL: ${{ inputs.backfill_days || 0 }}
         run: node scripts/sync-mandi.js --backfill "$BACKFILL"
+
+      - name: Network check (on failure)
+        if: failure()
+        run: |
+          curl -sS -m 30 -o /dev/null -w "data.gov.in API: HTTP %{http_code}, %{time_total}s\n" "https://api.data.gov.in/" || true
+          curl -sS -m 30 -o /dev/null -w "data.gov.in site: HTTP %{http_code}\n" "https://data.gov.in/" || true
