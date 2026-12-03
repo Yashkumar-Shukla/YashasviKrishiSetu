@@ -31,14 +31,15 @@ const { FieldValue } = require('firebase-admin/firestore');
     console.error('DATA_GOV_IN_API_KEY is not set. Get a free key at https://data.gov.in (My Account → API key).');
     process.exit(1);
   }
+  // Latest prices first, so a slow backfill never holds them up.
+  const res = await importMandiPrices({ db, FieldValue, apiKey, source: process.env.GITHUB_ACTIONS ? 'github-actions' : 'script' });
+  console.log(JSON.stringify(res, null, 1));
   const i = process.argv.indexOf('--backfill');
   const days = i > 0 ? Math.min(Number(process.argv[i + 1]) || 0, 90) : 0;
   if (days > 0) {
     console.log(`Backfilling ${days} days of history…`);
     console.log(JSON.stringify(await backfillMandiPrices({ db, FieldValue, apiKey, days }), null, 1));
   }
-  const res = await importMandiPrices({ db, FieldValue, apiKey, source: process.env.GITHUB_ACTIONS ? 'github-actions' : 'script' });
-  console.log(JSON.stringify(res, null, 1));
   const crops = Object.values(res);
   const failed = crops.filter((r) => r.error).length;
   const rows = crops.reduce((t, r) => t + (r.rows || 0), 0);
