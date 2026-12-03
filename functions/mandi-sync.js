@@ -94,8 +94,12 @@ async function importMandiPrices({ db, FieldValue, apiKey, source = 'unknown', f
       result[crop] = { error: String(e.message || e) };
     }
   }
-  await db.collection('config').doc('mandi_sync')
-    .set({ lastRunAt: FieldValue.serverTimestamp(), ok, result: JSON.stringify(result), source }, { merge: true });
+  try {
+    await db.collection('config').doc('mandi_sync')
+      .set({ lastRunAt: FieldValue.serverTimestamp(), ok, result: JSON.stringify(result), source }, { merge: true });
+  } catch (e) {
+    result._status = { error: String(e.message || e) };
+  }
   return result;
 }
 
