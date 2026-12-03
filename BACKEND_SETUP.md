@@ -90,16 +90,17 @@ Mandi bhav **Agmarknet (data.gov.in)** se aate hain aur Firestore me save hote h
 
 **Kab update hota hai:** roz 10 AM, 1 PM, 4 PM, 7 PM aur 10 PM (IST). Mandiyan din bhar data daalti hain, isliye 5 baar.
 
-**Kaun chalata hai (dono same kaam karte hain, ek bhi chale to kaafi hai):**
-1. **GitHub Actions** — workflow "Update mandi prices" (`.github/workflows/mandi-prices.yml`). Firebase ka free Spark plan bhi chalega.
-2. **Cloud Function** `fetchMandiPrices` — sirf Blaze plan par deploy hota hai.
+**Kaun chalata hai:** Cloud Function `fetchMandiPrices` (Mumbai region). Iske liye Firebase **Blaze plan** chahiye — itne kaam ka bill free limit ke andar rehta hai (≈ ₹0), bas card jodna padta hai.
+
+> GitHub Actions wala workflow "Update mandi prices" sirf haath se chalane ke liye hai: data.gov.in GitHub ke (videshi) servers ka connection rok deta hai, isliye wahan se cron kaam nahi karta.
 
 **Ek baar ka setup:**
-1. https://data.gov.in → Sign up / Login → My Account → **Generate API key** (free) → key copy karo.
-2. GitHub repo → Settings → Secrets and variables → Actions → New repository secret → Name `DATA_GOV_IN_API_KEY`, value = woh key.
-3. `FIREBASE_SERVICE_ACCOUNT` secret pehle se hona chahiye (upar dekho).
-4. Actions → **Update mandi prices** → Run workflow → `backfill_days` = **30** → Run. Isse pichhle 30 din ka history bhi aa jaata hai, taaki mandiyon ka correlation turant asli data se bane.
-5. Uske baad kuch nahi karna — cron apne aap chalta rahega. Admin app se bhi `fetchMandiPricesNow` chala sakta hai (Blaze par).
+1. Firebase console → **Build → Firestore Database → Create database** (location `asia-south1 (Mumbai)`, production mode). Bina database ke kuch save nahi hoga.
+2. Firebase console → ⚙️ → Usage and billing → **Blaze plan** chuno (budget alert ₹100 laga do).
+3. https://data.gov.in → Login → My Account → **Generate API key** → GitHub repo → Settings → Secrets → Actions → `DATA_GOV_IN_API_KEY`.
+4. Google Cloud console → IAM → `firebase-adminsdk-…` service account ko roles do: **Editor** aur **Secret Manager Admin**.
+5. GitHub → Actions → **Deploy Firebase backend** → Run workflow. Isse key Secret Manager me jaati hai aur function deploy hota hai.
+6. Uske baad kuch nahi karna — function roz 10 AM, 1, 4, 7, 10 PM apne aap chalega. Admin app se turant chalane ke liye `fetchMandiPricesNow` bhi hai.
 
 **Check kaise karein:** Firestore → `config/mandi_sync` me `lastRunAt` aur `ok` dikhega; `mandi_prices/Wheat` me `lastDate`. App me Mandi Bhav screen par "Live Agmarknet data · <date>" dikhega.
 

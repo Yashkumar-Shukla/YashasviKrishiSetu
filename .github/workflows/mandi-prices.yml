@@ -1,6 +1,6 @@
 name: Update mandi prices
 
-# Cron that keeps mandi prices fresh: pulls the latest Agmarknet (data.gov.in)
+# Manual mandi price import: pulls the latest Agmarknet (data.gov.in)
 # prices into Firestore 5 times a day (10 AM, 1, 4, 7, 10 PM IST).
 # Works on the free Firebase Spark plan, because it writes with the service-account
 # key instead of a Cloud Function.
@@ -11,9 +11,14 @@ name: Update mandi prices
 #
 # First time: Actions → "Update mandi prices" → Run workflow, backfill_days = 30,
 # so the correlation screen gets real history right away.
+#
+# NOTE (2026-12-03): api.data.gov.in refuses connections from GitHub's servers
+# (connection timeout), so the timed schedule is switched off. The 5x/day cron
+# runs as the Cloud Function `fetchMandiPrices` in Mumbai (asia-south1) instead.
+# Re-enable the schedule below only if data.gov.in starts allowing GitHub runners.
 on:
-  schedule:
-    - cron: '30 4,7,10,13,16 * * *'   # UTC = 10:00, 13:00, 16:00, 19:00, 22:00 IST
+  # schedule:
+  #   - cron: '30 4,7,10,13,16 * * *'   # UTC = 10:00, 13:00, 16:00, 19:00, 22:00 IST
   workflow_dispatch:
     inputs:
       backfill_days:

@@ -15,7 +15,7 @@ const { defineSecret } = require('firebase-functions/params');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const admin = require('firebase-admin');
 const { COMMODITIES, distanceKm, validateBid, settlement } = require('./logic');
-const { importMandiPrices } = require('./mandi-sync');
+const { importMandiPrices, backfillMandiPrices } = require('./mandi-sync');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -181,14 +181,25 @@ exports.acceptBid = onCall(async (req) => {
 
 // ------------------------------------------------------------------ mandi prices
 // Agmarknet updates through the day as mandis report, so import several times a day.
-const runImport = () => importMandiPrices({ db, FieldValue, apiKey: DATA_GOV_IN_API_KEY.value(), source: 'cloud-function' });
+const runImport = async () => {
+  const apiKey = DATA_GOV_IN_API_KEY.value();
+  const result = await importMandiPrices({ db, FieldValue, apiKey, source: 'cloud-function' });
+  // First successful run: also fill the last 30 days so mandi correlation uses real history right away.
+  const statusRef = db.collection('config').doc('mandi_sync');
+  const ok = Object.values(result).some((r) => r && r.rows > 0);
+  if (ok && !((await statusRef.get()).data() || {}).backfilledAt) {
+    await backfillMandiPrices({ db, FieldValue, apiKey, days: 30 });
+    await statusRef.set({ backfilledAt: FieldValue.serverTimestamp() }, { merge: true });
+  }
+  return result;
+};
 
 exports.fetchMandiPrices = onSchedule(
   { schedule: '0 10,13,16,19,22 * * *', timeZone: 'Asia/Kolkata', secrets: [DATA_GOV_IN_API_KEY], timeoutSeconds: 540 },
   async () => { await runImport(); },
 );
 
-exports.fetchMandiPricesNow = onCall({ secrets: [DATA_GOV_IN_API_KEY] }, async (req) => {
+exports.fetchMandiPricesNow = onCall({ secrets: [DATA_GOV_IN_API_KEY], timeoutSeconds: 540 }, async (req) => {
   const me = await profileOf(req.auth && req.auth.uid);
   if (me.role !== 'admin') throw new HttpsError('permission-denied', 'Admins only');
   return runImport();
