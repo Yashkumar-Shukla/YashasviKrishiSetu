@@ -14,6 +14,12 @@ class MockData {
     'Mustard',
     'Bengal Gram',
     'Maize',
+    'Soybean',
+    'Bajra',
+    'Arhar (Tur)',
+    'Cotton',
+    'Onion',
+    'Potato',
   ];
 
   static const cropsHi = <String, String>{
@@ -23,6 +29,12 @@ class MockData {
     'Mustard': 'सरसों',
     'Bengal Gram': 'चना',
     'Maize': 'मक्का',
+    'Soybean': 'सोयाबीन',
+    'Bajra': 'बाजरा',
+    'Arhar (Tur)': 'अरहर (तुअर)',
+    'Cotton': 'कपास',
+    'Onion': 'प्याज़',
+    'Potato': 'आलू',
   };
 
   static const states = <String>[
@@ -159,6 +171,12 @@ class MockData {
     'Mustard': 6250,
     'Bengal Gram': 5850,
     'Maize': 2150,
+    'Soybean': 4600,
+    'Bajra': 2450,
+    'Arhar (Tur)': 7200,
+    'Cotton': 7300,
+    'Onion': 1600,
+    'Potato': 1300,
   };
 
   static int _region(Mandi m) {

@@ -128,7 +128,7 @@ class _Body extends StatelessWidget {
     return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
       InfoBanner(
         data.live
-            ? '${context.tr('live_data')}${data.historyIsSample ? ' · correlation: ${context.tr('sample_data')}' : ''}'
+            ? '${context.tr('live_data')} · ${_asOf(data)}${data.historyIsSample ? ' · correlation: ${context.tr('sample_data')}' : ''}'
             : '${context.tr('sample_data')} · Agmarknet API key → live',
         icon: data.live ? Icons.cloud_done : Icons.science_outlined,
         color: data.live ? AppColors.green : AppColors.saffron,
@@ -223,4 +223,12 @@ class _Stat extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// Most recent arrival date in the snapshot, e.g. "2 Dec 2026".
+String _asOf(MandiSnapshot data) {
+  if (data.latest.isEmpty) return '';
+  final d = data.latest.map((p) => p.date).reduce((a, b) => a.isAfter(b) ? a : b);
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${d.day} ${m[d.month - 1]} ${d.year}';
 }

@@ -41,6 +41,12 @@ class MandiService {
     'Mustard': 'Mustard',
     'Bengal Gram': 'Bengal Gram(Gram)(Whole)',
     'Maize': 'Maize',
+    'Soybean': 'Soyabean',
+    'Bajra': 'Bajra(Pearl Millet/Cumbu)',
+    'Arhar (Tur)': 'Arhar (Tur/Red Gram)(Whole)',
+    'Cotton': 'Cotton',
+    'Onion': 'Onion',
+    'Potato': 'Potato',
   };
 
   Future<MandiSnapshot> load(String commodity) async {

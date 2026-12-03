@@ -8,6 +8,12 @@ const COMMODITIES = {
   'Mustard': 'Mustard',
   'Bengal Gram': 'Bengal Gram(Gram)(Whole)',
   'Maize': 'Maize',
+  'Soybean': 'Soyabean',
+  'Bajra': 'Bajra(Pearl Millet/Cumbu)',
+  'Arhar (Tur)': 'Arhar (Tur/Red Gram)(Whole)',
+  'Cotton': 'Cotton',
+  'Onion': 'Onion',
+  'Potato': 'Potato',
 };
 
 // Default charges; the live values come from Firestore `config/fees` (Admin can edit in the app).
@@ -60,15 +66,27 @@ function settlement(lot, bid, cfg) {
   return { sale, fee, logistics, net, shares, platformFeePercent: f.platformFeePercent, logisticsRsPerQtl: f.logisticsRsPerQtl };
 }
 
+/** "Indore(F&V)", "Karnal APMC" -> "indore", "karnal": Agmarknet adds suffixes to market names. */
+function mandiKey(name) {
+  return String(name || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/\b(apmc|mandi|grain market)\b/g, '').replace(/[^a-z]/g, '');
+}
+const _idxCache = new WeakMap();
+function mandiIndex(known) {
+  if (!known) return new Map();
+  if (!_idxCache.has(known)) _idxCache.set(known, new Map(Object.entries(known).map(([k, v]) => [mandiKey(k), v])));
+  return _idxCache.get(known);
+}
+
 /** Agmarknet rows -> { market: {modal,min,max,state,district,variety,lat,lng} }, highest modal per market. */
 function groupAgmarknet(records, knownMandis) {
   const out = {};
+  const idx = mandiIndex(knownMandis);
   for (const r of records || []) {
     const modal = Number(r.modal_price);
     if (!r.market || !(modal > 0)) continue;
     const prev = out[r.market];
     if (prev && prev.modal >= modal) continue;
-    const k = knownMandis[r.market];
+    const k = idx.get(mandiKey(r.market));
     out[r.market] = {
       modal,
       min: Number(r.min_price) || modal,
@@ -89,4 +107,4 @@ function isoDate(ddmmyyyy) {
   return `${p[2]}-${p[1].padStart(2, '0')}-${p[0].padStart(2, '0')}`;
 }
 
-module.exports = { DEFAULT_FEES, fees, COMMODITIES, distanceKm, validateBid, settlement, groupAgmarknet, isoDate };
+module.exports = { DEFAULT_FEES, fees, COMMODITIES, distanceKm, validateBid, settlement, groupAgmarknet, isoDate, mandiKey };

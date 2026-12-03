@@ -7,7 +7,7 @@ App do mode mein chalta hai:
 | **Demo** | Firebase settings nahi di | Sample data, OTP `123456`, phone mein hi rehta hai |
 | **Live (Firebase)** | `firebase.env.json` ya `flutterfire configure` ke saath | Asli SMS OTP, cloud database, sab users ka data ek jagah |
 
-Backend = **Firebase** (Google): Login (Phone OTP) + Firestore database + Cloud Functions (server pe bidding / pooling ke rules) + roz shaam 7 baje mandi bhav import.
+Backend = **Firebase** (Google): Login (Phone OTP) + Firestore database + Cloud Functions (server pe bidding / pooling ke rules) + mandi bhav din me 5 baar apne aap update (neeche "Live mandi bhav" dekho).
 
 ---
 
@@ -84,6 +84,29 @@ firebase deploy --only functions
 
 data.gov.in key: https://data.gov.in → Sign up → My Account → **Generate API key** (free).
 
+## Live mandi bhav — apne aap update (cron)
+
+Mandi bhav **Agmarknet (data.gov.in)** se aate hain aur Firestore me save hote hain. App wahi se padhta hai, isliye API key app me nahi jaati.
+
+**Kab update hota hai:** roz 10 AM, 1 PM, 4 PM, 7 PM aur 10 PM (IST). Mandiyan din bhar data daalti hain, isliye 5 baar.
+
+**Kaun chalata hai (dono same kaam karte hain, ek bhi chale to kaafi hai):**
+1. **GitHub Actions** — workflow "Update mandi prices" (`.github/workflows/mandi-prices.yml`). Firebase ka free Spark plan bhi chalega.
+2. **Cloud Function** `fetchMandiPrices` — sirf Blaze plan par deploy hota hai.
+
+**Ek baar ka setup:**
+1. https://data.gov.in → Sign up / Login → My Account → **Generate API key** (free) → key copy karo.
+2. GitHub repo → Settings → Secrets and variables → Actions → New repository secret → Name `DATA_GOV_IN_API_KEY`, value = woh key.
+3. `FIREBASE_SERVICE_ACCOUNT` secret pehle se hona chahiye (upar dekho).
+4. Actions → **Update mandi prices** → Run workflow → `backfill_days` = **30** → Run. Isse pichhle 30 din ka history bhi aa jaata hai, taaki mandiyon ka correlation turant asli data se bane.
+5. Uske baad kuch nahi karna — cron apne aap chalta rahega. Admin app se bhi `fetchMandiPricesNow` chala sakta hai (Blaze par).
+
+**Check kaise karein:** Firestore → `config/mandi_sync` me `lastRunAt` aur `ok` dikhega; `mandi_prices/Wheat` me `lastDate`. App me Mandi Bhav screen par "Live Agmarknet data · <date>" dikhega.
+
+Fasal: Wheat, Paddy (Basmati / Non-Basmati), Mustard, Bengal Gram, Maize, Soybean, Bajra, Arhar (Tur), Cotton, Onion, Potato. Nayi fasal jodni ho to `functions/logic.js` (COMMODITIES) aur `lib/services/mandi_service.dart` (agmarkName) dono me naam daalo. Mandi ki location (distance ke liye) `functions/mandis.js` me jodo.
+
+Note: GitHub 60 din tak repo me koi activity na ho to scheduled workflows band kar deta hai — Actions tab me "Enable workflow" dabana padega.
+
 ## Step 4 — Sample centres load karo + apne aap ko Admin banao
 
 1. Firebase console → Project settings → **Service accounts → Generate new private key** →
@@ -154,7 +177,9 @@ Security rules (`firestore.rules`) ye sab server pe enforce karte hain — app k
 | `lots/{lotId}/private/names` | farmer names — sirf members, admin, jeeta hua buyer |
 | `requirements/{id}` | buyer ki requirements |
 | `settlements/{lotId}` | deal ke baad hisaab (fee, logistics, farmer-wise share) |
-| `mandi_prices/{fasal}/days/{date}` | roz ke mandi bhav (Agmarknet) |
+| `mandi_prices/{fasal}` | latest date (`lastDate`) |
+| `mandi_prices/{fasal}/days/{date}` | us din ke mandi bhav (Agmarknet) |
+| `config/mandi_sync` | aakhri update kab hua, kamyaab raha ya nahi |
 
 ## Test kaise karein
 
