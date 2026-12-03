@@ -5,7 +5,8 @@
  *  giveConsent       callable  an invited farmer agrees to join the pool (lot opens when all agree)
  *  placeBid          callable  buyer/exporter bids (validated on the server)
  *  acceptBid         callable  lot member/admin accepts a bid -> deal + settlement statement
- *  fetchMandiPrices  scheduled daily 7 PM IST: Agmarknet prices -> mandi_prices/{crop}/days/{date}
+ *  fetchMandiPrices  scheduled 10 AM, 1, 4, 7, 10 PM IST: Agmarknet prices -> mandi_prices/{crop}/days/{date}
+ *                    (the same import also runs from GitHub Actions: .github/workflows/mandi-prices.yml)
  *  fetchMandiPricesNow  callable (admin) to run the price import on demand
  */
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
@@ -13,8 +14,8 @@ const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const admin = require('firebase-admin');
-const { COMMODITIES, distanceKm, validateBid, settlement, groupAgmarknet, isoDate } = require('./logic');
-const MANDIS = require('./mandis');
+const { COMMODITIES, distanceKm, validateBid, settlement } = require('./logic');
+const { importMandiPrices } = require('./mandi-sync');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -22,7 +23,6 @@ const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 setGlobalOptions({ region: 'asia-south1', maxInstances: 10 });
 
 const DATA_GOV_IN_API_KEY = defineSecret('DATA_GOV_IN_API_KEY');
-const AGMARKNET_RESOURCE = '9ef84268-d588-465a-a308-a864a43d0070';
 
 async function profileOf(uid) {
   if (!uid) throw new HttpsError('unauthenticated', 'Please log in');
@@ -180,38 +180,16 @@ exports.acceptBid = onCall(async (req) => {
 });
 
 // ------------------------------------------------------------------ mandi prices
-async function importMandiPrices(apiKey) {
-  const result = {};
-  if (!apiKey || apiKey === 'not-set') return { skipped: 'DATA_GOV_IN_API_KEY not set' };
-  for (const [crop, agName] of Object.entries(COMMODITIES)) {
-    const url = new URL(`https://api.data.gov.in/resource/${AGMARKNET_RESOURCE}`);
-    url.search = new URLSearchParams({ 'api-key': apiKey, format: 'json', limit: '2000', 'filters[commodity]': agName });
-    const res = await fetch(url);
-    if (!res.ok) { result[crop] = `HTTP ${res.status}`; continue; }
-    const body = await res.json();
-    const records = body.records || [];
-    // group by arrival date (normally today's)
-    const byDate = {};
-    for (const r of records) {
-      const d = isoDate(r.arrival_date);
-      if (d) (byDate[d] = byDate[d] || []).push(r);
-    }
-    for (const [date, rows] of Object.entries(byDate)) {
-      await db.collection('mandi_prices').doc(crop).collection('days').doc(date)
-        .set({ markets: groupAgmarknet(rows, MANDIS), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-    }
-    result[crop] = records.length;
-  }
-  return result;
-}
+// Agmarknet updates through the day as mandis report, so import several times a day.
+const runImport = () => importMandiPrices({ db, FieldValue, apiKey: DATA_GOV_IN_API_KEY.value(), source: 'cloud-function' });
 
 exports.fetchMandiPrices = onSchedule(
-  { schedule: 'every day 19:00', timeZone: 'Asia/Kolkata', secrets: [DATA_GOV_IN_API_KEY] },
-  async () => { await importMandiPrices(DATA_GOV_IN_API_KEY.value()); },
+  { schedule: '0 10,13,16,19,22 * * *', timeZone: 'Asia/Kolkata', secrets: [DATA_GOV_IN_API_KEY], timeoutSeconds: 540 },
+  async () => { await runImport(); },
 );
 
 exports.fetchMandiPricesNow = onCall({ secrets: [DATA_GOV_IN_API_KEY] }, async (req) => {
   const me = await profileOf(req.auth && req.auth.uid);
   if (me.role !== 'admin') throw new HttpsError('permission-denied', 'Admins only');
-  return importMandiPrices(DATA_GOV_IN_API_KEY.value());
+  return runImport();
 });

@@ -400,6 +400,7 @@ class Backend {
     for (final d in q.docs.reversed) {
       final date = DateTime.parse(d.id);
       final markets = Map<String, dynamic>.from(d.data()['markets'] ?? const {});
+      if (markets.isEmpty) continue;
       out.add([
         for (final e in markets.entries)
           MandiPrice(
