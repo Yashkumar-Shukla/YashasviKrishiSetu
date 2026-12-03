@@ -16,6 +16,7 @@ const CURRENT_RESOURCE = '9ef84268-d588-465a-a308-a864a43d0070';
 const HISTORY_RESOURCE = '35985678-0d79-46b4-9ed6-6f13308a1d24';
 const PAGE = 1000;
 const MAX_PAGES = 10;
+const TIMEOUT_MS = 45000; // data.gov.in can hang; never wait forever
 
 /** data.gov.in field names differ in case between datasets (market vs Market): normalise to lower case. */
 function lowerKeys(r) {
@@ -34,8 +35,12 @@ async function fetchAll(apiKey, resource, filters, fetchImpl = fetch) {
     }).toString();
     let res;
     for (let attempt = 0; attempt < 3; attempt++) {
-      res = await fetchImpl(url);
-      if (res.ok || res.status < 500) break;
+      try {
+        res = await fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      } catch (e) {
+        res = { ok: false, status: e.name === 'TimeoutError' ? 'timeout' : String(e.message || e) };
+      }
+      if (res.ok || (typeof res.status === 'number' && res.status < 500)) break;
       await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -89,8 +94,12 @@ async function importMandiPrices({ db, FieldValue, apiKey, source = 'unknown', f
       result[crop] = { error: String(e.message || e) };
     }
   }
-  await db.collection('config').doc('mandi_sync')
-    .set({ lastRunAt: FieldValue.serverTimestamp(), ok, result: JSON.stringify(result), source }, { merge: true });
+  try {
+    await db.collection('config').doc('mandi_sync')
+      .set({ lastRunAt: FieldValue.serverTimestamp(), ok, result: JSON.stringify(result), source }, { merge: true });
+  } catch (e) {
+    result._status = { error: String(e.message || e) };
+  }
   return result;
 }
 
@@ -103,19 +112,26 @@ async function backfillMandiPrices({ db, FieldValue, apiKey, days = 30, fetchImp
   if (!apiKey || apiKey === 'not-set') return { skipped: 'DATA_GOV_IN_API_KEY not set' };
   const result = {};
   const today = new Date(Date.now() + 5.5 * 3600e3); // IST
+  let emptyDays = 0;
   for (let i = 1; i <= days; i++) {
     const d = new Date(today.getTime() - i * 864e5);
     const ddmmyyyy = `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
-    for (const [crop, agName] of Object.entries(COMMODITIES)) {
+    let dayRows = 0;
+    await Promise.all(Object.entries(COMMODITIES).map(async ([crop, agName]) => {
+      const r = (result[crop] = result[crop] || { rows: 0 });
       try {
         const rows = await fetchAll(apiKey, HISTORY_RESOURCE, { Commodity: agName, Arrival_Date: ddmmyyyy }, fetchImpl);
         await writeDays(db, FieldValue, crop, rows);
-        (result[crop] = result[crop] || { rows: 0 }).rows += rows.length;
+        r.rows += rows.length;
+        dayRows += rows.length;
       } catch (e) {
-        (result[crop] = result[crop] || { rows: 0 }).error = String(e.message || e);
+        r.error = String(e.message || e);
       }
-    }
-    log(`backfill ${ddmmyyyy} done`);
+    }));
+    log(`backfill ${ddmmyyyy}: ${dayRows} rows`);
+    // The historical dataset is not always available; don't spend the whole run on it.
+    emptyDays = dayRows ? 0 : emptyDays + 1;
+    if (emptyDays >= 4) { log('backfill: no rows for 4 days in a row, stopping'); break; }
   }
   return result;
 }

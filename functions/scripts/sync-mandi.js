@@ -31,15 +31,20 @@ const { FieldValue } = require('firebase-admin/firestore');
     console.error('DATA_GOV_IN_API_KEY is not set. Get a free key at https://data.gov.in (My Account → API key).');
     process.exit(1);
   }
+  // Latest prices first, so a slow backfill never holds them up.
+  const res = await importMandiPrices({ db, FieldValue, apiKey, source: process.env.GITHUB_ACTIONS ? 'github-actions' : 'script' });
+  console.log(JSON.stringify(res, null, 1));
   const i = process.argv.indexOf('--backfill');
   const days = i > 0 ? Math.min(Number(process.argv[i + 1]) || 0, 90) : 0;
-  if (days > 0) {
+  const allFailed = Object.entries(res).filter(([k]) => !k.startsWith('_')).every(([, v]) => v.error);
+  if (days > 0 && !allFailed) {
     console.log(`Backfilling ${days} days of history…`);
     console.log(JSON.stringify(await backfillMandiPrices({ db, FieldValue, apiKey, days }), null, 1));
   }
-  const res = await importMandiPrices({ db, FieldValue, apiKey, source: process.env.GITHUB_ACTIONS ? 'github-actions' : 'script' });
-  console.log(JSON.stringify(res, null, 1));
-  const crops = Object.values(res);
+  if (/NOT_FOUND/.test(JSON.stringify(res))) {
+    console.error('::error::Firestore database not found. Firebase console → Build → Firestore Database → Create database.');
+  }
+  const crops = Object.entries(res).filter(([k]) => !k.startsWith('_')).map(([, v]) => v);
   const failed = crops.filter((r) => r.error).length;
   const rows = crops.reduce((t, r) => t + (r.rows || 0), 0);
   console.log(`Imported ${rows} rows for ${crops.length - failed}/${crops.length} crops.`);
