@@ -6,6 +6,8 @@ name: Deploy Firebase backend
 #
 # Required repository secret:  FIREBASE_SERVICE_ACCOUNT  (service-account JSON key, see BACKEND_SETUP.md)
 # Optional repository secret:  DATA_GOV_IN_API_KEY       (for daily mandi prices)
+# Optional repository secret:  GOOGLE_MAPS_API_KEY       (website: Google Places 'nearby' + address lookup)
+# The website itself (Firebase Hosting) is NOT deployed here: see deploy-website.yml (manual only).
 on:
   workflow_dispatch:
     inputs:
@@ -83,6 +85,18 @@ jobs:
           elif ! $FB functions:secrets:get DATA_GOV_IN_API_KEY --project "$PROJECT_ID" --non-interactive >/dev/null 2>&1; then
             # placeholder so the functions can deploy; mandi import simply skips until a real key is added
             printf "not-set" | $FB functions:secrets:set DATA_GOV_IN_API_KEY --data-file=- --project "$PROJECT_ID" --non-interactive --force
+          fi
+
+      - name: Google Maps API key (Secret Manager, optional)
+        env:
+          KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: |
+          FB="npx --yes firebase-tools@14"
+          if [ -n "$KEY" ]; then
+            printf "%s" "$KEY" | $FB functions:secrets:set GOOGLE_MAPS_API_KEY --data-file=- --project "$PROJECT_ID" --non-interactive --force
+          elif ! $FB functions:secrets:get GOOGLE_MAPS_API_KEY --project "$PROJECT_ID" --non-interactive >/dev/null 2>&1; then
+            # placeholder: the website then shows only YashasviKrishiSetu's own partner list (no Google Places)
+            printf "not-set" | $FB functions:secrets:set GOOGLE_MAPS_API_KEY --data-file=- --project "$PROJECT_ID" --non-interactive --force
           fi
 
       - name: Deploy rules, indexes and functions

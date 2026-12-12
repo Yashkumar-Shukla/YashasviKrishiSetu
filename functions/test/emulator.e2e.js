@@ -31,8 +31,8 @@ async function client(uid) {
   await check('farmer cannot self-assign admin', fs.setDoc(fs.doc(f1.db, 'users/f1'), { role: 'admin', name: 'x' }), false);
   await check('farmer creates profile', fs.setDoc(fs.doc(f1.db, 'users/f1'), { role: 'farmer', name: 'Yash', publicId: 'YKS-F-1', mobile: '9876543210' }), true);
   await check('farmer cannot change role later', fs.setDoc(fs.doc(f1.db, 'users/f1'), { role: 'admin' }, { merge: true }), false);
-  await check('buyer creates profile', fs.setDoc(fs.doc(b1.db, 'users/b1'), { role: 'buyer', name: 'B', orgName: 'Mills' }), true);
-  await fs.setDoc(fs.doc(b2.db, 'users/b2'), { role: 'buyer', name: 'B2' });
+  await check('buyer creates profile', fs.setDoc(fs.doc(b1.db, 'users/b1'), { role: 'buyer', name: 'Buyer One', orgName: 'Mills' }), true);
+  await fs.setDoc(fs.doc(b2.db, 'users/b2'), { role: 'buyer', name: 'Buyer Two' });
   await admin.firestore().doc('users/adm').set({ role: 'admin', name: 'Admin' });
   const ad = await client('adm');
   await check('farmer cannot change fees', fs.setDoc(fs.doc(f1.db, 'config/fees'), { platformFeePercent: 0, transportRsPerQtlPerKm: 0, logisticsRsPerQtl: 0 }), false);
@@ -57,7 +57,7 @@ async function client(uid) {
   await fs.setDoc(fs.doc(f2.db, 'users/f2'), { role: 'farmer', name: 'Second' });
   const p2 = fs.doc(fs.collection(f2.db, 'produce'));
   await fs.setDoc(p2, { farmerUid: 'f2', crop: 'Wheat', grade: 'A', quantityQtl: 30, status: 'listed', labVerified: false });
-  await fs.setDoc(fs.doc(f2.db, 'places/produce_' + p2.id), { type: 'farmer', ownerUid: 'f2', name: 'Second', lat: 29.71, lng: 76.9, crop: 'Wheat', grade: 'A', quantityQtl: 30 });
+  await fs.setDoc(fs.doc(f2.db, 'places/produce_' + p2.id), { type: 'farmer', ownerUid: 'f2', produceId: p2.id, name: 'Second', lat: 29.71, lng: 76.9, crop: 'Wheat', grade: 'A', quantityQtl: 30 });
   const r2 = await check('pool with real farmer', f1.call('createPool', { crop: 'Wheat', grade: 'A', placeIds: ['produce_' + p2.id, 'sample_F103'], lat: 29.7, lng: 76.95 }), true);
   const lot2 = r2 && r2.data.lotId;
   const st = async () => (await admin.firestore().doc('lots/' + lot2).get()).data().status;
@@ -86,7 +86,87 @@ async function client(uid) {
   const s = (await admin.firestore().doc('settlements/' + lotId).get()).data();
   console.log('settlement', { sale: s.sale, fee: s.fee, net: s.net, shares: s.shares.length });
   results.push([s.platformFeePercent === 2 && Math.abs(s.fee - s.sale * 0.02) < 0.01 ? 'PASS' : 'FAIL', 'settlement uses admin fee', s.platformFeePercent]);
+
+  // ---------------------------------------------------------------- website additions
+  const anon = initializeApp({ projectId: PROJECT, apiKey: 'fake', appId: 'x' }, 'anon');
+  const anonDb = fs.getFirestore(anon); fs.connectFirestoreEmulator(anonDb, '127.0.0.1', 8080);
+  const anonFn = fn.getFunctions(anon, 'asia-south1'); fn.connectFunctionsEmulator(anonFn, '127.0.0.1', 5001);
+  await admin.firestore().doc('mandi_prices/Wheat/days/2026-12-01').set({ markets: { Karnal: { modal: 2400, min: 2300, max: 2500, state: 'Haryana', district: 'Karnal' } } });
+  await check('public reads mandi prices', fs.getDoc(fs.doc(anonDb, 'mandi_prices/Wheat/days/2026-12-01')), true);
+  await check('public reads fees', fs.getDoc(fs.doc(anonDb, 'config/fees')), true);
+  await check('public cannot read mandi_sync', fs.getDoc(fs.doc(anonDb, 'config/mandi_sync')), false);
+  await check('public cannot write mandi prices', fs.setDoc(fs.doc(anonDb, 'mandi_prices/Wheat/days/2030-01-01'), { markets: {} }), false);
+  await check('buyer cannot write export price', fs.setDoc(fs.doc(b1.db, 'export_prices/x'), { product: 'Rice', fobUsdPerMt: 1000 }), false);
+  await check('admin writes export price', fs.setDoc(fs.doc(ad.db, 'export_prices/x'), { commodity: 'Wheat', product: 'Milling wheat', fobUsdPerMt: 300 }), true);
+  await check('public reads export price', fs.getDoc(fs.doc(anonDb, 'export_prices/x')), true);
+  await check('admin sets fx', fs.setDoc(fs.doc(ad.db, 'config/fx'), { usdInr: 86.5, source: 'admin' }), true);
+  await check('farmer cannot set fx', fs.setDoc(fs.doc(f1.db, 'config/fx'), { usdInr: 99 }), false);
+  await check('profile with 1-letter name rejected', fs.setDoc(fs.doc((await client('bad')).db, 'users/bad'), { role: 'farmer', name: 'X' }), false);
+  await check('user cannot change own publicId', fs.setDoc(fs.doc(f1.db, 'users/f1'), { publicId: 'YKS-ADM-1' }, { merge: true }), false);
+  await check('user updates own village', fs.setDoc(fs.doc(f1.db, 'users/f1'), { village: 'Gharaunda' }, { merge: true }), true);
+
+  // notifications written by functions
+  const notes = await admin.firestore().collection('users/f2/notifications').get();
+  results.push([notes.size >= 1 ? 'PASS' : 'FAIL', 'invited farmer got pool notification', notes.size]);
+  const n1 = notes.docs[0];
+  await check('owner reads own notifications', fs.getDocs(fs.collection(f2.db, 'users/f2/notifications')), true);
+  await check('other user cannot read notifications', fs.getDocs(fs.collection(b1.db, 'users/f2/notifications')), false);
+  await check('owner marks notification read', fs.updateDoc(fs.doc(f2.db, `users/f2/notifications/${n1.id}`), { read: true }), true);
+  await check('owner cannot edit notification text', fs.updateDoc(fs.doc(f2.db, `users/f2/notifications/${n1.id}`), { title: 'hacked' }), false);
+  await check('user cannot create notification', fs.addDoc(fs.collection(f2.db, 'users/f2/notifications'), { title: 'x', read: false }), false);
+  const buyerNotes = await admin.firestore().collection('users/b1/notifications').get();
+  results.push([buyerNotes.docs.some((d) => d.data().type === 'dealBuyer') ? 'PASS' : 'FAIL', 'winning buyer notified', buyerNotes.size]);
+  const ownProduce = (await admin.firestore().doc('produce/' + pref.id).get()).data();
+  results.push([ownProduce.status === 'sold' ? 'PASS' : 'FAIL', 'pooled produce marked sold after deal', ownProduce.status]);
+  const p2data = (await admin.firestore().doc('produce/' + p2.id).get()).data();
+  results.push([p2data.status === 'pooled' ? 'PASS' : 'FAIL', 'invited farmer produce pooled after consent', p2data.status]);
+  await check('farmer cannot delete pooled produce', fs.deleteDoc(fs.doc(f2.db, 'produce/' + p2.id)), false);
+
+  // declineConsent: a third farmer invited then declines -> pool cancelled (only creator left)
+  const f3 = await client('f3');
+  await fs.setDoc(fs.doc(f3.db, 'users/f3'), { role: 'farmer', name: 'Third Farmer' });
+  const p3 = fs.doc(fs.collection(f3.db, 'produce'));
+  await fs.setDoc(p3, { farmerUid: 'f3', crop: 'Mustard', grade: 'B', quantityQtl: 20, status: 'listed', labVerified: false });
+  await fs.setDoc(fs.doc(f3.db, 'places/produce_' + p3.id), { type: 'farmer', ownerUid: 'f3', produceId: p3.id, name: 'Third', lat: 29.7, lng: 76.9, crop: 'Mustard', grade: 'B', quantityQtl: 20 });
+  const pm = fs.doc(fs.collection(f1.db, 'produce'));
+  await fs.setDoc(pm, { farmerUid: 'f1', crop: 'Mustard', grade: 'B', quantityQtl: 15, status: 'listed', labVerified: false });
+  const r3 = await check('pool for decline test', f1.call('createPool', { crop: 'Mustard', grade: 'B', ownProduceId: pm.id, placeIds: ['produce_' + p3.id], lat: 29.7, lng: 76.95 }), true);
+  const lot3 = r3 && r3.data.lotId;
+  await check('creator cannot decline own pool', f1.call('declineConsent', { lotId: lot3 }), false);
+  await check('invited farmer declines', f3.call('declineConsent', { lotId: lot3 }), true);
+  const l3 = (await admin.firestore().doc('lots/' + lot3).get()).data();
+  results.push([l3.status === 'cancelled' && !l3.memberUids.includes('f3') ? 'PASS' : 'FAIL', 'pool cancelled after decline', l3.status]);
+  const pmData = (await admin.firestore().doc('produce/' + pm.id).get()).data();
+  results.push([pmData.status === 'listed' ? 'PASS' : 'FAIL', 'creator produce back to listed', pmData.status]);
+
+  // admin functions
+  await check('farmer cannot call adminUpdateLot', f1.call('adminUpdateLot', { lotId, status: 'inTransit' }), false);
+  await check('admin cannot skip to settled', ad.call('adminUpdateLot', { lotId, status: 'settled' }), false);
+  await check('admin marks in transit', ad.call('adminUpdateLot', { lotId, status: 'inTransit' }), true);
+  await check('admin marks settled', ad.call('adminUpdateLot', { lotId, status: 'settled' }), true);
+  await check('admin marks payment', ad.call('adminMarkPayment', { lotId, farmerId: 'f1', paid: true }), true);
+  const s2 = (await admin.firestore().doc('settlements/' + lotId).get()).data();
+  results.push([s2.status === 'settled' && s2.shares.find((x) => x.farmerId === 'f1').paymentStatus === 'paid' ? 'PASS' : 'FAIL', 'settlement status + payment', s2.status]);
+  await check('farmer cannot verify produce', f1.call('adminVerifyProduce', { produceId: p2.id, verified: true }), false);
+  await check('admin verifies produce', ad.call('adminVerifyProduce', { produceId: p2.id, verified: true, note: 'Lab report 42' }), true);
+  await check('farmer cannot self-verify', fs.updateDoc(fs.doc(f2.db, 'produce/' + p2.id), { labVerified: false }), false);
+  await check('farmer cannot change roles', f1.call('adminSetRole', { uid: 'b1', role: 'admin' }), false);
+  await check('admin cannot change own role', ad.call('adminSetRole', { uid: 'adm', role: 'farmer' }), false);
+  await check('admin makes agent', ad.call('adminSetRole', { uid: 'f3', role: 'agent' }), true);
+  const ag = f3; // now an agent
+  await check('agent verifies produce', ag.call('adminVerifyProduce', { produceId: pm.id, verified: true }), true);
+
+  // public contact form
+  const enquiry = (d) => fn.httpsCallable(anonFn, 'submitEnquiry')(d);
+  await check('enquiry rejects bad phone', enquiry({ name: 'Ram', phone: '123', message: 'Hello there team' }), false);
+  await check('enquiry accepted', enquiry({ name: 'Ram Lal', phone: '9876543210', role: 'farmer', message: 'I want to join as a farmer.' }), true);
+  await check('public cannot read enquiries', fs.getDocs(fs.collection(anonDb, 'enquiries')), false);
+  await check('admin reads enquiries', fs.getDocs(fs.collection(ad.db, 'enquiries')), true);
+  for (let i = 0; i < 4; i++) await enquiry({ name: 'Ram Lal', phone: '9876543210', message: 'Repeated message ' + i }).catch(() => {});
+  await check('enquiry rate limited after 5/hour', enquiry({ name: 'Ram Lal', phone: '9876543210', message: 'One too many messages' }), false);
+  const gp = await check('google places without key says not configured', f1.call('nearbyGooglePlaces', { type: 'logistics', lat: 29.7, lng: 76.9, radiusKm: 20 }), true);
+  results.push([gp && gp.data.configured === false ? 'PASS' : 'FAIL', 'places configured=false without key', gp && gp.data.configured]);
   for (const x of results) console.log(x.join(' | '));
   console.log(results.filter((x) => x[0] === 'FAIL').length ? 'SOME FAILED' : 'ALL PASSED');
   process.exit(0);
-})().catch((e) => { console.error('CRASH', e); process.exit(1); });
+})().catch((e) => { for (const x of results) console.log(x.join(' | ')); console.error('CRASH', e); process.exit(1); });

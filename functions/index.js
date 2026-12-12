@@ -8,6 +8,11 @@
  *  fetchMandiPrices  scheduled 10 AM, 1, 4, 7, 10 PM IST: Agmarknet prices -> mandi_prices/{crop}/days/{date}
  *                    (the same import also runs from GitHub Actions: .github/workflows/mandi-prices.yml)
  *  fetchMandiPricesNow  callable (admin) to run the price import on demand
+ *
+ *  Website extras (web.js): declineConsent, adminSetRole, adminVerifyProduce, adminUpdateLot,
+ *  adminMarkPayment, submitEnquiry (rate-limited contact form), nearbyGooglePlaces + reverseGeocode
+ *  (optional secret GOOGLE_MAPS_API_KEY), refreshFxRate (daily USD→INR for export comparison).
+ *  Bilingual in-app notifications are written by notify.js to users/{uid}/notifications.
  */
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -16,6 +21,7 @@ const { setGlobalOptions } = require('firebase-functions/v2');
 const admin = require('firebase-admin');
 const { COMMODITIES, distanceKm, validateBid, settlement } = require('./logic');
 const { importMandiPrices } = require('./mandi-sync');
+const { notify } = require('./notify');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -51,7 +57,7 @@ exports.createPool = onCall(async (req) => {
     if (!p.exists || p.data().farmerUid !== uid) throw new HttpsError('permission-denied', 'Not your produce');
     const d = p.data();
     if (d.status !== 'listed' || d.crop !== crop || d.grade !== grade) throw new HttpsError('failed-precondition', 'Produce does not match pool');
-    members.push({ farmerId: uid, quantityQtl: d.quantityQtl, distanceKm: 0, consent: true });
+    members.push({ farmerId: uid, quantityQtl: d.quantityQtl, distanceKm: 0, consent: true, produceId: ownProduceId });
     names[uid] = me.name || '';
     memberUids.push(uid);
     pooledProduce.push(p.ref);
@@ -70,6 +76,7 @@ exports.createPool = onCall(async (req) => {
       distanceKm: typeof lat === 'number' ? Math.round(distanceKm(lat, lng, d.lat, d.lng) * 10) / 10 : 0,
       // Real farmers must confirm; sample farmers (no account) are treated as consented for demos.
       consent: !d.ownerUid,
+      produceId: d.produceId || null,
     });
     names[farmerId] = d.name || '';
     if (d.ownerUid) memberUids.push(d.ownerUid);
@@ -100,6 +107,8 @@ exports.createPool = onCall(async (req) => {
     for (const ref of pooledProduce) tx.update(ref, { status: 'pooled', lotId: id });
     return id;
   });
+  const invited = members.filter((m) => !m.consent && memberUids.includes(m.farmerId)).map((m) => m.farmerId);
+  await notify(db, FieldValue, invited, 'poolInvite', { crop, grade, lotId }, `/app/lots/${lotId}`);
   return { lotId, totalQtl };
 });
 
@@ -109,16 +118,24 @@ exports.giveConsent = onCall(async (req) => {
   await profileOf(uid);
   const { lotId } = req.data || {};
   const ref = db.collection('lots').doc(String(lotId));
+  let opened = null;
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError('not-found', 'Lot not found');
     const lot = snap.data();
     if (!(lot.memberUids || []).includes(uid)) throw new HttpsError('permission-denied', 'Not a member of this pool');
+    if (lot.status !== 'forming') throw new HttpsError('failed-precondition', 'This pool is no longer waiting for consent');
+    const mine = lot.members.find((m) => m.farmerId === uid);
+    // Firestore transactions: all reads before writes.
+    const pSnap = mine && mine.produceId ? await tx.get(db.collection('produce').doc(mine.produceId)) : null;
     const members = lot.members.map((m) => (m.farmerId === uid ? { ...m, consent: true } : m));
     const update = { members };
-    if (lot.status === 'forming' && members.every((m) => m.consent)) update.status = 'open';
+    if (members.every((m) => m.consent || m.declined)) update.status = 'open';
     tx.update(ref, update);
+    if (pSnap && pSnap.exists && pSnap.data().farmerUid === uid && pSnap.data().status === 'listed') tx.update(pSnap.ref, { status: 'pooled', lotId: ref.id });
+    opened = update.status === 'open' ? lot.memberUids || [] : null;
   });
+  if (opened) await notify(db, FieldValue, opened, 'lotOpen', { lotId }, `/app/lots/${lotId}`);
   return { ok: true };
 });
 
@@ -130,6 +147,7 @@ exports.placeBid = onCall(async (req) => {
   const { lotId, pricePerQtl, quantityQtl, validDays } = req.data || {};
   if (typeof lotId !== 'string') throw new HttpsError('invalid-argument', 'lotId required');
   const ref = db.collection('lots').doc(lotId);
+  let members = [];
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const lot = snap.exists ? snap.data() : null;
@@ -146,7 +164,9 @@ exports.placeBid = onCall(async (req) => {
     };
     const best = Math.max(pricePerQtl, ...(lot.bids || []).map((b) => b.pricePerQtl));
     tx.update(ref, { bids: FieldValue.arrayUnion(bid), bestBid: best, bidCount: (lot.bids || []).length + 1 });
+    members = lot.memberUids || [];
   });
+  await notify(db, FieldValue, members, 'newBid', { lotId, price: pricePerQtl, qty: quantityQtl }, `/app/lots/${lotId}`);
   return { ok: true };
 });
 
@@ -155,7 +175,9 @@ exports.acceptBid = onCall(async (req) => {
   const uid = req.auth && req.auth.uid;
   const me = await profileOf(uid);
   const { lotId, bidId } = req.data || {};
+  if (typeof lotId !== 'string' || typeof bidId !== 'string') throw new HttpsError('invalid-argument', 'lotId and bidId required');
   const ref = db.collection('lots').doc(lotId);
+  let deal = null;
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const feeCfg = (await tx.get(db.collection('config').doc('fees'))).data();
@@ -166,6 +188,8 @@ exports.acceptBid = onCall(async (req) => {
     const bid = (lot.bids || []).find((b) => b.id === bidId);
     if (!bid) throw new HttpsError('not-found', 'Bid not found');
     if (bid.validTill.toDate() < new Date()) throw new HttpsError('failed-precondition', 'This bid has expired');
+    const produceRefs = (lot.members || []).filter((m) => m.produceId).map((m) => db.collection('produce').doc(m.produceId));
+    const produceSnaps = await Promise.all(produceRefs.map((r) => tx.get(r)));
     const bids = lot.bids.map((b) => ({ ...b, accepted: b.id === bidId }));
     tx.update(ref, { bids, status: 'dealConfirmed', winnerUid: bid.buyerUid, dealAt: FieldValue.serverTimestamp() });
     tx.set(db.collection('settlements').doc(lotId), {
@@ -173,9 +197,16 @@ exports.acceptBid = onCall(async (req) => {
       pricePerQtl: bid.pricePerQtl, quantityQtl: bid.quantityQtl,
       memberUids: lot.memberUids || [],
       ...settlement(lot, bid, feeCfg),
+      status: 'dealConfirmed',
       createdAt: FieldValue.serverTimestamp(),
     });
+    produceSnaps.forEach((p) => { if (p.exists) tx.update(p.ref, { status: 'sold', lotId }); });
+    deal = { members: lot.memberUids || [], buyer: bid.buyerUid, price: bid.pricePerQtl, qty: bid.quantityQtl };
   });
+  if (deal) {
+    await notify(db, FieldValue, deal.members, 'dealFarmer', { lotId, price: deal.price }, `/app/lots/${lotId}`);
+    await notify(db, FieldValue, [deal.buyer], 'dealBuyer', { lotId, price: deal.price, qty: deal.qty }, `/app/lots/${lotId}`);
+  }
   return { ok: true };
 });
 
@@ -193,3 +224,7 @@ exports.fetchMandiPricesNow = onCall({ secrets: [DATA_GOV_IN_API_KEY] }, async (
   if (me.role !== 'admin') throw new HttpsError('permission-denied', 'Admins only');
   return runImport();
 });
+
+// ------------------------------------------------------------------ website / admin functions (see web.js)
+const { _internal, ...webFunctions } = require('./web'); // eslint-disable-line no-unused-vars
+Object.assign(exports, webFunctions);

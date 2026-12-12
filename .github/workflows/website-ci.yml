@@ -1,0 +1,35 @@
+name: Website checks
+
+# Type-check, unit tests and production build of the website on every PR / push that touches it.
+# Deploys nothing.
+on:
+  pull_request:
+    paths: ['website/**', '.github/workflows/website-ci.yml']
+  push:
+    branches: [main]
+    paths: ['website/**', '.github/workflows/website-ci.yml']
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Production build (with placeholder public config)
+        env:
+          VITE_FIREBASE_API_KEY: ci-placeholder
+          VITE_FIREBASE_PROJECT_ID: yashasvikrishisetu
+          VITE_FIREBASE_AUTH_DOMAIN: yashasvikrishisetu.firebaseapp.com
+          VITE_FIREBASE_APP_ID: ci-placeholder
+        run: npm run build

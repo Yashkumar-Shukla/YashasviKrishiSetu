@@ -15,15 +15,33 @@ service cloud.firestore {
     function isBuyer() { return role() in ['buyer', 'exporter']; }
 
     // ---------------- users: own profile only; role can be self-chosen once (not admin/agent)
+    function validProfile(d) {
+      return d.name is string && d.name.size() >= 2 && d.name.size() <= 80
+        && (!('orgName' in d) || (d.orgName is string && d.orgName.size() <= 120))
+        && (!('crops' in d) || (d.crops is list && d.crops.size() <= 20))
+        && (!('lat' in d) || (d.lat is number && d.lat >= 6 && d.lat <= 38))
+        && (!('lng' in d) || (d.lng is number && d.lng >= 68 && d.lng <= 98));
+    }
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.role in ['farmer', 'buyer', 'exporter'];
+        && request.resource.data.role in ['farmer', 'buyer', 'exporter']
+        && validProfile(request.resource.data);
       allow update: if signedIn() && (
         isAdmin() ||
-        (request.auth.uid == uid && request.resource.data.role == resource.data.role)
+        (request.auth.uid == uid && request.resource.data.role == resource.data.role
+          && request.resource.data.get('publicId', '') == resource.data.get('publicId', '')
+          && (!('name' in request.resource.data) || validProfile(request.resource.data)))
       );
       allow delete: if isAdmin();
+
+      // In-app notifications: written by Cloud Functions; the owner can only mark them read.
+      match /notifications/{nid} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+        allow create, delete: if false;
+      }
     }
 
     // ---------------- produce listings: farmer owns them; buyers don't read raw listings
@@ -34,8 +52,10 @@ service cloud.firestore {
         && request.resource.data.status == 'listed';
       allow update: if signedIn() && (isAdmin() || role() == 'agent' ||
         (resource.data.farmerUid == request.auth.uid && request.resource.data.farmerUid == request.auth.uid
-         && request.resource.data.labVerified == resource.data.labVerified));
-      allow delete: if signedIn() && (resource.data.farmerUid == request.auth.uid || isAdmin());
+         && request.resource.data.labVerified == resource.data.labVerified
+         && request.resource.data.status == resource.data.status));
+      // Owners can withdraw produce only while it is not part of a pool or deal.
+      allow delete: if signedIn() && ((resource.data.farmerUid == request.auth.uid && resource.data.status == 'listed') || isAdmin());
     }
 
     // ---------------- nearby places
@@ -68,7 +88,9 @@ service cloud.firestore {
     match /requirements/{id} {
       allow read: if signedIn();
       allow create: if isBuyer() && request.resource.data.buyerUid == request.auth.uid
-        && request.resource.data.quantityQtl is number && request.resource.data.quantityQtl > 0;
+        && request.resource.data.quantityQtl is number && request.resource.data.quantityQtl > 0
+        && request.resource.data.crop is string && request.resource.data.crop.size() <= 40
+        && request.resource.data.deliveryLocation is string && request.resource.data.deliveryLocation.size() <= 120;
       allow update, delete: if signedIn() && (resource.data.buyerUid == request.auth.uid || isAdmin());
     }
 
@@ -79,23 +101,57 @@ service cloud.firestore {
       allow write: if false; // Cloud Functions only
     }
 
-    // ---------------- mandi prices: public read for signed-in users, server writes
+    // ---------------- mandi prices: public government data (Agmarknet) — anyone can read, server writes
     match /mandi_prices/{commodity}/{rest=**} {
-      allow read: if signedIn();
+      allow read: if true;
+      allow write: if false;
+    }
+    match /mandi_prices/{commodity} {
+      allow read: if true;
       allow write: if false;
     }
 
-    // ---------------- charges (transport rate, platform fee, logistics): admin-editable
-    match /config/{id} {
-      allow read: if signedIn();
+    // ---------------- export FOB prices: public read, admin maintained
+    match /export_prices/{id} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && request.resource.data.fobUsdPerMt is number && request.resource.data.fobUsdPerMt > 0
+        && request.resource.data.product is string && request.resource.data.product.size() <= 120;
+      allow delete: if isAdmin();
+    }
+
+    // ---------------- charges (transport rate, platform fee, logistics): public read (shown on the website), admin-editable
+    match /config/fees {
+      allow read: if true;
       allow write: if isAdmin()
         && request.resource.data.platformFeePercent is number
         && request.resource.data.platformFeePercent >= 0 && request.resource.data.platformFeePercent <= 20
         && request.resource.data.transportRsPerQtlPerKm is number && request.resource.data.transportRsPerQtlPerKm >= 0
         && request.resource.data.logisticsRsPerQtl is number && request.resource.data.logisticsRsPerQtl >= 0;
     }
+    // USD→INR for export comparison: scheduled function or admin override
+    match /config/fx {
+      allow read: if true;
+      allow write: if isAdmin() && request.resource.data.usdInr is number
+        && request.resource.data.usdInr > 50 && request.resource.data.usdInr < 200;
+    }
+    match /config/{id} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // ---------------- contact form: created only by the submitEnquiry function (rate limited)
+    match /enquiries/{id} {
+      allow read: if isAdmin();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['new', 'contacted', 'closed'];
+      allow create, delete: if false;
+    }
 
     match /counters/{id} {
+      allow read, write: if false;
+    }
+    match /ratelimits/{id} {
       allow read, write: if false;
     }
   }
