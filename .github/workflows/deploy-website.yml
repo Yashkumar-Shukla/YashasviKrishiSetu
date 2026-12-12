@@ -66,6 +66,18 @@ jobs:
           fi
           if [ "$TARGET" = "production" ] && [ "$CONFIRM" != "DEPLOY" ]; then echo "::error::Type DEPLOY to deploy production"; exit 1; fi
           if [ "$TARGET" = "production" ] && [ "$PROJECT" != "$PROD_ID" ]; then echo "::error::Production project must be $PROD_ID"; exit 1; fi
+          # The web config must belong to the same project. A production apiKey/appId inside a staging build would
+          # create test logins in PRODUCTION, so check both against the production project number.
+          PROD_NUM=$(jq -r .FIREBASE_MESSAGING_SENDER_ID firebase.env.json)
+          APP_NUM=$(echo "$APP_ID" | cut -d: -f2)
+          if [ "$TARGET" = "staging" ] && [ "$APP_NUM" = "$PROD_NUM" ]; then echo "::error::VITE_FIREBASE_APP_ID in 'staging' is the PRODUCTION web app. Use the staging project's web app."; exit 1; fi
+          if [ "$TARGET" = "production" ] && [ "$APP_NUM" != "$PROD_NUM" ]; then echo "::error::VITE_FIREBASE_APP_ID in 'production' is not from the production project."; exit 1; fi
+          KEY_PROJECT=$(curl -s -m 20 "https://www.googleapis.com/identitytoolkit/v3/relyingparty/getProjectConfig?key=$API_KEY" | jq -r '.projectId // empty' || true)
+          if [ -z "$KEY_PROJECT" ]; then
+            echo "::warning::Could not confirm which project VITE_FIREBASE_API_KEY belongs to (key restricted?). Double-check it is from '$TARGET'."
+          elif [ "$TARGET" = "staging" ] && { [ "$KEY_PROJECT" = "$PROD_NUM" ] || [ "$KEY_PROJECT" = "$PROD_ID" ]; }; then
+            echo "::error::VITE_FIREBASE_API_KEY in 'staging' belongs to the PRODUCTION project."; exit 1
+          fi
           echo "PROJECT_ID=$PROJECT" >> "$GITHUB_ENV"
 
       - name: Install, test, build

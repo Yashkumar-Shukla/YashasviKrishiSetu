@@ -25,7 +25,7 @@ Setup: [website/README.md](../website/README.md) · Deploy, IAM, staging, App Ch
 - **Settlement ≠ payment.** A settlement is a statement of who is owed what. An admin records each farmer payment
   made outside the platform with a UTR reference; a deal can be marked "settled" only when every share is paid.
 - `audit_logs`: every role change, lot status change, produce verification and payment record (admin-readable, immutable from apps).
-- Staging and production are separate Firebase projects with separate GitHub environments and keys (DEPLOYMENT.md §1–3).
+- Staging and production are separate Firebase projects with separate GitHub environments and keys (DEPLOYMENT.md Part A).
 
 ## Tests (run on the final commit of this PR)
 | Suite | Command (from repo root unless noted) | Result |
@@ -47,9 +47,9 @@ flows were checked by `flutter analyze` and code review, not on a device.
 ## Needs your setup or a decision
 | Item | What's needed |
 |---|---|
-| Staging project | Create it and the two least-privilege service accounts (DEPLOYMENT.md §1–2) |
-| Production IAM clean-up | Replace the current broad deploy key; remove Owner/Editor from automation (DEPLOYMENT.md §2) |
-| Going live | Environment variables + secrets (DEPLOYMENT.md §3), test on staging (§4), then production (§5) |
+| Staging project | Create it and the two least-privilege service accounts (DEPLOYMENT.md A1–A2) |
+| Production IAM clean-up | Replace the current broad deploy key; remove Owner/Editor from automation (DEPLOYMENT.md A3) |
+| Going live | Environment variables + secrets (DEPLOYMENT.md A4), then the run order in Part B (staging first, then production) |
 | Live mandi prices | Wired; needs the backend deployed so the scheduled import runs |
 | Google Places "nearby" + address auto-fill | Optional `GOOGLE_MAPS_API_KEY`; without it the site uses its own partner list |
 | Export prices | Entered by admin (no free official live FOB feed); demo figures are labelled |
@@ -58,7 +58,7 @@ flows were checked by `flutter analyze` and code review, not on a device.
 - **Payment gateway** (Razorpay / bank escrow; needs a business account). Today money moves outside the platform.
 - **Produce photo and lab-report uploads** (needs Cloud Storage rules and moderation).
 - **Legal review** of the Privacy Policy and Terms (current text is a template).
-- **App Check in the Android app**, then enforcement for Firestore and Functions (DEPLOYMENT.md §6).
+- **App Check in the Android app**, then enforcement for Firestore and Functions (DEPLOYMENT.md Part C, App Check).
 
 ## Known limitations
 - App Check is available on the website but off until configured; nothing is enforced yet.

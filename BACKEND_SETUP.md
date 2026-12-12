@@ -25,7 +25,7 @@ Iske liye ek baar ye karna hai:
 2. **Deploy key banao (kam se kam permission ke saath, Owner/Editor kabhi nahi):**
    https://console.cloud.google.com/iam-admin/serviceaccounts?project=yashasvikrishisetu →
    **Create service account** → naam `github-backend-deploy` → sirf wo roles do jo
-   [docs/DEPLOYMENT.md → "2. IAM"](docs/DEPLOYMENT.md) ki table (a) mein likhe hain → Done →
+   [docs/DEPLOYMENT.md → "A2" aur "Least-privilege roles"](docs/DEPLOYMENT.md) (step 2) mein likhe hain → Done →
    us account pe click → **Keys → Add key → Create new key → JSON** → file download hogi.
    Website ke liye alag account `github-hosting-deploy` banta hai (sirf Firebase Hosting Admin + API Keys Viewer).
    Testing ke liye alag **staging** Firebase project rakho — wahi doc, section 1.
@@ -102,7 +102,7 @@ Mandi bhav **Agmarknet (data.gov.in)** se aate hain aur Firestore me save hote h
 1. Firebase console → **Build → Firestore Database → Create database** (location `asia-south1 (Mumbai)`, production mode). Bina database ke kuch save nahi hoga.
 2. Firebase console → ⚙️ → Usage and billing → **Blaze plan** chuno (budget alert ₹100 laga do).
 3. https://data.gov.in → Login → My Account → **Generate API key** → GitHub repo → Settings → Secrets → Actions → `DATA_GOV_IN_API_KEY`.
-4. Deploy service account ko [docs/DEPLOYMENT.md → "2. IAM"](docs/DEPLOYMENT.md) wale least-privilege roles do (Secret Manager Admin usme shamil hai). **Editor / Owner mat do.**
+4. Deploy service account ko [docs/DEPLOYMENT.md → "A2" aur "Least-privilege roles"](docs/DEPLOYMENT.md) wale least-privilege roles do (Secret Manager Admin usme shamil hai). **Editor / Owner mat do.**
 5. GitHub → Actions → **Deploy Firebase backend** → Run workflow. Isse key Secret Manager me jaati hai aur function deploy hota hai.
 6. Uske baad kuch nahi karna — function roz 10 AM, 1, 4, 7, 10 PM apne aap chalega. Admin app se turant chalane ke liye `fetchMandiPricesNow` bhi hai.
 
