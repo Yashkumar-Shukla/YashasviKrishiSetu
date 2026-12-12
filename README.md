@@ -12,7 +12,7 @@ Farmer–buyer agricultural marketplace app (Flutter, Android-first), built from
 Responsive React website (`website/`) for farmers, buyers, exporters and admins, on the **same Firebase
 backend** as the app (same accounts, lots, bids and prices). Public pages (home, live mandi bhav, how it
 works, contact) plus the full logged-in platform and admin panel, in Hindi and English. Hosted on
-Firebase Hosting; deploys only when run by hand (Actions → "Deploy website").
+Firebase Hosting; deploys only when run by hand (Actions → "Deploy website"), to a separate **staging** project first.
 
 ## Backend (Firebase) — **see [BACKEND_SETUP.md](BACKEND_SETUP.md)** for setup and access (Hinglish)
 

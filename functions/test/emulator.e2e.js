@@ -207,6 +207,17 @@ async function client(uid) {
   await check('admin cannot change own role', ad.call('adminSetRole', { uid: 'adm', role: 'farmer' }), false);
   await check('admin makes agent', ad.call('adminSetRole', { uid: 'f3', role: 'agent' }), true);
   const ag = f3; // now an agent
+  // audit trail
+  await check('admin cannot change a role by direct write', fs.setDoc(fs.doc(ad.db, 'users/b2'), { role: 'admin' }, { merge: true }), false);
+  await check('admin edits a profile detail directly', fs.setDoc(fs.doc(ad.db, 'users/b2'), { district: 'Karnal' }, { merge: true }), true);
+  const logs = (await admin.firestore().collection('audit_logs').get()).docs.map((d) => d.data());
+  results.push([logs.some((l) => l.action === 'setRole' && l.targetUid === 'f3' && l.to === 'agent' && l.by === 'adm') ? 'PASS' : 'FAIL', 'role change written to audit_logs', logs.length]);
+  results.push([logs.some((l) => l.action === 'recordPayment' && l.reference === 'UTR12345' && l.by === 'adm' && typeof l.amount === 'number') ? 'PASS' : 'FAIL', 'payment written to audit_logs with UTR', '']);
+  results.push([logs.some((l) => l.action === 'updateLot' && l.status === 'settled') ? 'PASS' : 'FAIL', 'lot status change written to audit_logs', '']);
+  await check('admin reads audit_logs', fs.getDocs(fs.collection(ad.db, 'audit_logs')), true);
+  await check('farmer cannot read audit_logs', fs.getDocs(fs.collection(f1.db, 'audit_logs')), false);
+  await check('admin cannot write audit_logs', fs.addDoc(fs.collection(ad.db, 'audit_logs'), { action: 'fake' }), false);
+  await check('admin cannot delete audit_logs', fs.deleteDoc(fs.doc(ad.db, 'audit_logs/' + (await admin.firestore().collection('audit_logs').limit(1).get()).docs[0].id)), false);
   await check('agent verifies produce', ag.call('adminVerifyProduce', { produceId: pm.id, verified: true }), true);
 
   // public contact form

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useI18n } from '../i18n/I18nProvider';
+import { appEnv } from '../lib/firebase';
 
 const SITE = (import.meta.env.VITE_SITE_URL as string | undefined) || 'https://yashasvikrishisetu.com';
 
@@ -26,7 +27,8 @@ export function Seo() {
     document.querySelector('link[rel="canonical"]')?.setAttribute('href', `${SITE}${pathname}`);
     let robots = document.querySelector('meta[name="robots"]');
     if (!robots) { robots = document.createElement('meta'); robots.setAttribute('name', 'robots'); document.head.appendChild(robots); }
-    robots.setAttribute('content', r ? 'index,follow' : 'noindex');
+    robots.setAttribute('content', r && appEnv === 'production' ? 'index,follow' : 'noindex');
   }, [pathname, t]);
-  return null;
+  if (appEnv !== 'staging') return null;
+  return <div className="env-banner" role="note">STAGING — test data only · टेस्ट वर्ज़न, असली सौदे नहीं</div>;
 }

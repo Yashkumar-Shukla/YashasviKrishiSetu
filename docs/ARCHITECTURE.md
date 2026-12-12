@@ -75,6 +75,7 @@ website/
 | `config/mandi_sync` | | lastRunAt, ok, result | Functions |
 | `enquiries/{id}` | contact form | name, phone, email, role, message, status, createdAt | Function only (rate limited) |
 | `ratelimits/{key}` | | count, windowStart | Functions only |
+| `audit_logs/{id}` | admin action trail | action (setRole/updateLot/verifyProduce/recordPayment/undoPayment), by, target ids, amount/method/reference, at | Functions/scripts write; admins read; never edited |
 | `counters/lots` | | value | Functions only |
 
 Indexes: `places(type, lat)` (existing), `produce(farmerUid, createdAt)`, `lots(status, createdAt)`, `lots(memberUids array, createdAt)`,

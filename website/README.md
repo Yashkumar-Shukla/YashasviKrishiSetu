@@ -89,3 +89,7 @@ key, service account) live in Google Secret Manager / GitHub secrets and are use
 | `VITE_FUNCTIONS_REGION` | no | default `asia-south1` |
 | `VITE_SITE_URL` | no | canonical URL for SEO |
 | `VITE_APPCHECK_SITE_KEY` | no | reCAPTCHA Enterprise key to turn on App Check |
+| `VITE_APP_ENV` | yes for deploys | `staging` or `production`; staging shows a banner and is never indexed |
+| `VITE_APPCHECK_DEBUG_TOKEN` | no | App Check debug token for test builds (ignored in production) |
+
+Deploys use GitHub environments `staging` and `production` with separate Firebase projects: see [../docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).

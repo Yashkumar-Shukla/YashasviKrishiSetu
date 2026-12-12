@@ -24,6 +24,13 @@ const v = require('./validate');
 const GOOGLE_MAPS_API_KEY = defineSecret('GOOGLE_MAPS_API_KEY');
 const db = () => admin.firestore();
 
+/** Append-only audit trail for admin actions (admins can read it; nobody can edit or delete it from a client). */
+async function audit(action, by, details) {
+  const entry = { action, by, ...details, at: FieldValue.serverTimestamp() };
+  console.log(JSON.stringify({ audit: action, by, ...details }));
+  await db().collection('audit_logs').add(entry);
+}
+
 async function roleOf(uid) {
   if (!uid) throw new HttpsError('unauthenticated', 'Please log in');
   const s = await db().collection('users').doc(uid).get();
@@ -97,7 +104,7 @@ exports.adminSetRole = onCall(async (req) => {
   if (!s.exists) throw new HttpsError('not-found', 'User not found');
   await ref.update({ role, roleChangedBy: req.auth.uid, roleChangedAt: FieldValue.serverTimestamp() });
   await admin.auth().setCustomUserClaims(uid, { role }).catch(() => {});
-  console.log(JSON.stringify({ audit: 'adminSetRole', by: req.auth.uid, uid, from: s.data().role, to: role }));
+  await audit('setRole', req.auth.uid, { targetUid: uid, from: s.data().role || null, to: role });
   return { ok: true };
 });
 
@@ -113,6 +120,7 @@ exports.adminVerifyProduce = onCall(async (req) => {
   if (!s.exists) throw new HttpsError('not-found', 'Produce not found');
   await ref.update({ labVerified: verified, verificationNote: note, verifiedBy: req.auth.uid, verifiedAt: FieldValue.serverTimestamp() });
   const p = s.data();
+  await audit('verifyProduce', req.auth.uid, { produceId, verified, note });
   await notify(db(), FieldValue, [p.farmerUid], 'verified', { verified, crop: p.crop, qty: p.quantityQtl, note }, '/app/produce');
   return { ok: true };
 });
@@ -144,6 +152,7 @@ exports.adminUpdateLot = onCall(async (req) => {
     pooled.forEach((p) => { if (p.exists && p.data().status === 'pooled') tx.update(p.ref, { status: 'listed', lotId: FieldValue.delete() }); });
     notifyUids = [...(lot.memberUids || []), lot.winnerUid].filter(Boolean);
   });
+  await audit('updateLot', req.auth.uid, { lotId, status });
   await notify(db(), FieldValue, notifyUids, 'lotStatus', { lotId, status }, `/app/lots/${lotId}`);
   return { ok: true };
 });
@@ -183,7 +192,7 @@ exports.adminMarkPayment = onCall(async (req) => {
       : { ...x, paymentStatus: 'pending', paidAt: null, paidBy: null, paymentRef: null, paymentMethod: null }));
     tx.update(ref, { shares: next, paymentStatus: paymentSummary(next), updatedAt: FieldValue.serverTimestamp() });
   });
-  console.log(JSON.stringify({ audit: 'adminMarkPayment', by: req.auth.uid, lotId, farmerId, paid, amount, method }));
+  await audit(paid ? 'recordPayment' : 'undoPayment', req.auth.uid, { lotId, farmerId, amount, method, reference: paid ? reference : null });
   if (paid) await notify(db(), FieldValue, [farmerId], 'paid', { lotId, amount }, `/app/lots/${lotId}`);
   return { ok: true };
 });

@@ -217,3 +217,5 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
   .list-item { flex-wrap: wrap; }
   .list-item .list-actions { flex-basis: 100%; padding-left: 32px; }
 }
+
+.env-banner { position: sticky; top: 0; z-index: 1000; background: #7a1f1f; color: #fff; text-align: center; font-size: 13px; font-weight: 700; padding: 4px 8px; }

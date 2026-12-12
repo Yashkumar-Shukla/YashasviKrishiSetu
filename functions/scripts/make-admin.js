@@ -19,5 +19,8 @@ if (!/^[6-9]\d{9}$/.test(mobile || '')) { console.error('Usage: node scripts/mak
 (async () => {
   const user = await admin.auth().getUserByPhoneNumber(`+91${mobile}`);
   await admin.firestore().collection('users').doc(user.uid).set({ role }, { merge: true });
+  await admin.firestore().collection('audit_logs').add({
+    action: 'setRole', by: 'script:make-admin', targetUid: user.uid, to: role, at: admin.firestore.FieldValue.serverTimestamp(),
+  });
   console.log(`+91${mobile} is now: ${role}. Ask them to log out and log in again.`);
 })().catch((e) => { console.error(e.message); process.exit(1); });

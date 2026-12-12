@@ -17,6 +17,8 @@ export const firebaseConfig = {
 };
 
 export const useEmulators = env.VITE_USE_EMULATORS === 'true';
+/** 'production' | 'staging' | 'development'. Staging builds show a banner and are never indexed. */
+export const appEnv = (env.VITE_APP_ENV as string | undefined) || (env.PROD ? 'production' : 'development');
 export const isConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 export const functionsRegion = (env.VITE_FUNCTIONS_REGION as string | undefined) || 'asia-south1';
 
@@ -41,6 +43,10 @@ function init() {
   const appCheckKey = env.VITE_APPCHECK_SITE_KEY as string | undefined;
   if (appCheckKey && !useEmulators && typeof window !== 'undefined') {
     const a = app;
+    // Testing only (never production): lets automated tests and developers pass App Check with a debug
+    // token registered in Firebase console → App Check → Apps → Manage debug tokens.
+    const debug = env.VITE_APPCHECK_DEBUG_TOKEN as string | undefined;
+    if (debug && appEnv !== 'production') (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string | boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = debug === 'true' ? true : debug;
     import('firebase/app-check').then(({ initializeAppCheck, ReCaptchaEnterpriseProvider }) => {
       initializeAppCheck(a, { provider: new ReCaptchaEnterpriseProvider(appCheckKey), isTokenAutoRefreshEnabled: true });
     }).catch(() => { /* site keeps working without App Check */ });

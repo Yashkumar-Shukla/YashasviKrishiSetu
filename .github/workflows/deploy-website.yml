@@ -1,34 +1,44 @@
 name: Deploy website (Firebase Hosting)
 
 # MANUAL ONLY. Builds the website and publishes it to Firebase Hosting.
-# GitHub → Actions → "Deploy website (Firebase Hosting)" → Run workflow → type DEPLOY.
+# GitHub → Actions → "Deploy website (Firebase Hosting)" → Run workflow.
 #
-# Needs:
-#   secret   FIREBASE_SERVICE_ACCOUNT   (same key as the backend deploy)
-#   variables (Settings → Secrets and variables → Actions → Variables) — these are PUBLIC web config, not secrets:
-#            VITE_FIREBASE_API_KEY, VITE_FIREBASE_APP_ID, VITE_FIREBASE_MESSAGING_SENDER_ID (optional),
-#            VITE_SITE_URL (e.g. https://yashasvikrishisetu.web.app), VITE_APPCHECK_SITE_KEY (optional)
-# channel=preview publishes a temporary preview URL (7 days) instead of the live site.
+# target = staging (default): the separate STAGING Firebase project. Use this for all testing: test signups,
+#          produce, pools, bids and settlements stay out of production.
+# target = production: the real site. Only after testing on staging; type DEPLOY to confirm. Protect the
+#          "production" environment with Required reviewers so it also waits for your approval in GitHub.
+#
+# Everything comes from the GitHub *environment* of the same name (Settings → Environments), so staging
+# and production credentials never mix:
+#   secret    FIREBASE_HOSTING_SERVICE_ACCOUNT   key of a service account with only Firebase Hosting Admin + API Keys Viewer
+#   variables FIREBASE_PROJECT_ID, VITE_FIREBASE_API_KEY, VITE_FIREBASE_APP_ID, VITE_APP_ENV (staging|production)
+#   optional  VITE_SITE_URL, VITE_FIREBASE_MESSAGING_SENDER_ID, VITE_APPCHECK_SITE_KEY
+# See docs/DEPLOYMENT.md.
 on:
   workflow_dispatch:
     inputs:
-      confirm:
-        description: 'Type DEPLOY to confirm'
-        required: true
-        type: string
+      target:
+        description: 'Which Firebase project'
+        type: choice
+        options: [staging, production]
+        default: staging
       channel:
-        description: 'live = public site, preview = temporary preview URL'
+        description: 'live = the project''s main site, preview = temporary URL (7 days)'
         type: choice
         options: [preview, live]
         default: preview
+      confirm:
+        description: 'For production only: type DEPLOY'
+        required: false
+        type: string
 
-concurrency: website-deploy
+concurrency: website-deploy-${{ inputs.target }}
 
 jobs:
   deploy:
-    if: ${{ inputs.confirm == 'DEPLOY' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: ${{ inputs.target }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,19 +46,32 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: website/package-lock.json
-      - name: Read project id
-        run: echo "PROJECT_ID=$(jq -r .FIREBASE_PROJECT_ID firebase.env.json)" >> "$GITHUB_ENV"
-      - name: Check config
+
+      - name: Check target and config
         env:
+          TARGET: ${{ inputs.target }}
+          CONFIRM: ${{ inputs.confirm }}
+          PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
+          APP_ENV: ${{ vars.VITE_APP_ENV }}
           API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
         run: |
-          if [ -z "$API_KEY" ] || [ -z "$APP_ID" ]; then
-            echo "::error::Add repository variables VITE_FIREBASE_API_KEY and VITE_FIREBASE_APP_ID (Firebase console → Project settings → Your apps → Web app). See docs/DEPLOYMENT.md"; exit 1
+          PROD_ID=$(jq -r .FIREBASE_PROJECT_ID firebase.env.json)
+          if [ -z "$PROJECT" ] || [ -z "$API_KEY" ] || [ -z "$APP_ID" ]; then
+            echo "::error::Environment '$TARGET' needs variables FIREBASE_PROJECT_ID, VITE_FIREBASE_API_KEY, VITE_FIREBASE_APP_ID (docs/DEPLOYMENT.md)"; exit 1
           fi
+          if [ "$APP_ENV" != "$TARGET" ]; then echo "::error::Variable VITE_APP_ENV in environment '$TARGET' must be '$TARGET'"; exit 1; fi
+          if [ "$TARGET" = "staging" ] && [ "$PROJECT" = "$PROD_ID" ]; then
+            echo "::error::Staging must use its own Firebase project, not production ($PROD_ID)"; exit 1
+          fi
+          if [ "$TARGET" = "production" ] && [ "$CONFIRM" != "DEPLOY" ]; then echo "::error::Type DEPLOY to deploy production"; exit 1; fi
+          if [ "$TARGET" = "production" ] && [ "$PROJECT" != "$PROD_ID" ]; then echo "::error::Production project must be $PROD_ID"; exit 1; fi
+          echo "PROJECT_ID=$PROJECT" >> "$GITHUB_ENV"
+
       - name: Install, test, build
         working-directory: website
         env:
+          VITE_APP_ENV: ${{ vars.VITE_APP_ENV }}
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
@@ -63,13 +86,16 @@ jobs:
           npm run typecheck
           npm test
           npm run build
-      - name: Service account
+
+      - name: Service account (Hosting only)
         env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SA: ${{ secrets.FIREBASE_HOSTING_SERVICE_ACCOUNT }}
         run: |
-          if [ -z "$SA" ]; then echo "::error::Add the FIREBASE_SERVICE_ACCOUNT secret"; exit 1; fi
+          if [ -z "$SA" ]; then echo "::error::Add secret FIREBASE_HOSTING_SERVICE_ACCOUNT to the '${{ inputs.target }}' environment"; exit 1; fi
           echo "$SA" > "$RUNNER_TEMP/sa.json"
+          if [ "$(jq -r .project_id "$RUNNER_TEMP/sa.json")" != "$PROJECT_ID" ]; then echo "::error::The key belongs to another project"; exit 1; fi
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+
       - name: Deploy
         run: |
           FB="npx --yes firebase-tools@14"
@@ -78,3 +104,7 @@ jobs:
           else
             $FB hosting:channel:deploy preview --expires 7d --project "$PROJECT_ID" --non-interactive
           fi
+
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

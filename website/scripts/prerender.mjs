@@ -16,7 +16,13 @@ await build({
 });
 
 const { render, seo, PRERENDER_ROUTES } = await import(pathToFileURL(path.join(ssrOut, 'entry-server.mjs')).href);
-const template = await fs.readFile(path.join(dist, 'index.html'), 'utf8');
+let template = await fs.readFile(path.join(dist, 'index.html'), 'utf8');
+// Staging must never be indexed by search engines.
+const staging = process.env.VITE_APP_ENV === 'staging';
+if (staging) {
+  template = template.replace('</head>', '    <meta name="robots" content="noindex,nofollow" />\n  </head>');
+  await fs.writeFile(path.join(dist, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
+}
 const site = process.env.VITE_SITE_URL || 'https://yashasvikrishisetu.com';
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
