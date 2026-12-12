@@ -19,7 +19,7 @@ fs.mkdirSync(out, { recursive: true });
 process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
 process.env.FIREBASE_AUTH_EMULATOR_HOST ||= '127.0.0.1:9099';
 process.env.GCLOUD_PROJECT ||= 'demo-yks';
-const { seed, setRole } = await import('./seed-emulator.mjs');
+const { seed, setRole, profileOf } = await import('./seed-emulator.mjs');
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
@@ -105,6 +105,7 @@ async function onboard(page, { role = 'farmer', name, org = '', crops = ['Wheat'
   await page.locator('label.check', { hasText: 'I agree to the' }).locator('input').check();
   await page.getByRole('button', { name: 'Create my account' }).click();
   await page.waitForURL((u) => /\/(app|admin)\/?$/.test(u.pathname));
+  await page.getByRole('button', { name: 'Logout' }).first().waitFor();
 }
 
 async function addProduce(page, qtl) {
@@ -237,6 +238,18 @@ try {
     await buyer.locator('.field .error').first().waitFor();
   });
 
+  const buyer2 = await newUser(browser, 'buyer2');
+  await step("buyer 2: sees best price but not buyer 1's bid", async () => {
+    await login(buyer2, '9000000004');
+    await onboard(buyer2, { role: 'buyer', name: 'Second Buyer', org: 'Rival Mills' });
+    if (!(await profileOf('9000000004'))) throw new Error('buyer 2 profile was not saved');
+    await buyer2.goto(lotUrl);
+    await buyer2.getByText(/Other buyers’ bids are private/).waitFor();
+    await buyer2.getByText('₹2,610').first().waitFor();
+    if (await buyer2.getByText('Gupta Agro Pvt Ltd').count()) throw new Error("buyer 2 can see buyer 1's name");
+    await shot(buyer2, 'desktop-buyer2-private-bids');
+  });
+
   await step('farmer A: accepts bid, settlement created', async () => {
     await fa.goto(lotUrl);
     await fa.getByRole('button', { name: 'Accept', exact: true }).click();
@@ -287,6 +300,29 @@ try {
     await ad.goto(`${BASE}/admin/lots`);
     await ad.getByRole('button', { name: 'Mark in transit' }).first().click();
     await ad.getByText('Lot updated').waitFor();
+  });
+  await step('admin: cannot settle before payments; records payments with UTR; then settles', async () => {
+    const settle = ad.getByRole('button', { name: /Mark settled/ }).first();
+    await settle.waitFor();
+    if (await settle.isEnabled()) throw new Error('settle enabled before payments');
+    for (let i = 0; i < 10 && (await ad.getByRole('button', { name: 'Mark paid' }).count()); i++) {
+      await ad.getByRole('button', { name: 'Mark paid' }).first().click();
+      const dlg = ad.getByRole('dialog');
+      await dlg.getByRole('button', { name: 'Record as paid' }).click();
+      await dlg.getByText(/payment reference/i).first().waitFor(); // reference is required
+      await dlg.getByLabel('UTR / transaction reference').fill(`UTR00${i}123`);
+      await dlg.getByRole('button', { name: 'Record as paid' }).click();
+      await dlg.waitFor({ state: 'detached' });
+    }
+    await shot(ad, 'desktop-admin-payments');
+    await settle.click();
+    await ad.getByText('Lot updated').last().waitFor();
+  });
+  await step('farmer A: settlement shows statement note and paid share', async () => {
+    await fa.goto(lotUrl);
+    await fa.getByText(/This is a settlement statement/).first().waitFor();
+    await fa.getByText(/Ref: UTR/).first().waitFor();
+    await shot(fa, 'desktop-lot-settled');
   });
 } catch (e) {
   if (!results.some((r) => r[0] === 'FAIL')) ok('unexpected error', false, e.message);

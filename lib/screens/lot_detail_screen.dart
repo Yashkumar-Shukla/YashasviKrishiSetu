@@ -144,7 +144,7 @@ class _LotDetailScreenState extends State<LotDetailScreen> {
   }
 
   void _bidSheet(BuildContext context, PoolLot lot) {
-    final price = TextEditingController(text: lot.bestBid != null ? (lot.bestBid!.pricePerQtl + 10).toStringAsFixed(0) : '');
+    final price = TextEditingController(text: lot.bestPrice != null ? (lot.bestPrice! + 10).toStringAsFixed(0) : '');
     final qty = TextEditingController(text: lot.totalQtl.toStringAsFixed(0));
     final days = TextEditingController(text: '2');
     showModalBottomSheet(

@@ -174,7 +174,8 @@ Security rules (`firestore.rules`) ye sab server pe enforce karte hain — app k
 | `users/{uid}` | profile, role, location |
 | `produce/{id}` | farmer ki fasal listing |
 | `places/{id}` | farmers (pooling ke liye), testing / collection centres, logistics |
-| `lots/{lotId}` | pooled lot + bids (sirf server likhta hai) |
+| `lots/{lotId}` | pooled lot, sirf best price + bid count (sirf server likhta hai) |
+| `lots/{lotId}/bids` | bids: sirf bid lagane wala buyer, pool ke kisan aur admin padh sakte hain |
 | `lots/{lotId}/private/names` | farmer names — sirf members, admin, jeeta hua buyer |
 | `requirements/{id}` | buyer ki requirements |
 | `settlements/{lotId}` | deal ke baad hisaab (fee, logistics, farmer-wise share) |

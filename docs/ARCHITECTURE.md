@@ -62,7 +62,9 @@ website/
 | `users/{uid}/notifications/{id}` | | title, body, link, read, createdAt | Functions; owner marks read |
 | `produce/{id}` | listing | farmerUid, crop, variety, quantityQtl, harvestYear, moisturePct, grade, labVerified, expectedPrice, lat, lng, village, status(listed/pooled/sold), lotId | owner; admin/agent verify |
 | `places/{id}` | nearby entity | type(farmer/testingCenter/collectionCenter/logistics), name, lat, lng, address, phone, services[], capacity, ratePerKm, rating, active; farmer: ownerUid, produceId, crop, grade, quantityQtl | admin; farmer for own `produce_*` entry |
-| `lots/{YKS-LOT-0001}` | pooled lot | crop, grade, variety, region, members[{farmerId, quantityQtl, distanceKm, consent}], memberUids[], totalQtl, bids[], bestBid, bidCount, status(forming/open/dealConfirmed/inTransit/settled), winnerUid, closesAt | Functions only |
+| `lots/{YKS-LOT-0001}` | pooled lot | crop, grade, variety, region, members[{farmerId, quantityQtl, distanceKm, consent}], memberUids[], totalQtl, bestBid, bidCount, status(forming/open/dealConfirmed/inTransit/settled/cancelled), winnerUid, acceptedBidId, dealPrice, dealQtl, closesAt (no buyer identities) | Functions only |
+| `lots/{id}/bids/{bidId}` | one bid | buyerUid, buyerName, pricePerQtl, quantityQtl, validTill, placedAt, accepted | Functions only; read: the bidder, the pool's farmers, admins |
+| `settlements/{lotId}` | settlement **statement** (not a payment) | sale, fee, logistics, net, shares[{farmerId, quantityQtl, amount, paymentStatus, paymentRef, paymentMethod, paidAt}], paymentStatus(pending/partial/paid), recordType 'statement' | Functions only; payments recorded by admin with a UTR |
 | `lots/{id}/private/names` | | names{farmerId: name} | Functions; readable by members, winner, admin |
 | `requirements/{id}` | | buyerUid, buyerName, crop, grade, quantityQtl, deliveryLocation, targetPrice, postedAt | buyer/exporter |
 | `settlements/{lotId}` | | sale, fee, logistics, net, shares[{farmerId, quantityQtl, amount, paymentStatus}], status | Functions only |

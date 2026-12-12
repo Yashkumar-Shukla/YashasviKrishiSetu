@@ -23,7 +23,7 @@ class AdminScreen extends StatelessWidget {
         Row(children: [
           Expanded(child: StatTile(icon: Icons.inventory_2, label: 'Lots', value: '${s.lots.length}')),
           const SizedBox(width: 8),
-          Expanded(child: StatTile(icon: Icons.gavel, label: 'Bids', value: '${s.lots.fold<int>(0, (t, l) => t + l.bids.length)}', color: AppColors.saffron)),
+          Expanded(child: StatTile(icon: Icons.gavel, label: 'Bids', value: '${s.lots.fold<int>(0, (t, l) => t + l.bidCount)}', color: AppColors.saffron)),
           const SizedBox(width: 8),
           Expanded(child: StatTile(icon: Icons.assignment, label: 'Requirements', value: '${s.requirements.length}', color: AppColors.navy)),
         ]),

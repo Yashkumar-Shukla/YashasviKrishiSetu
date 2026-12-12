@@ -86,3 +86,10 @@ export async function setRole(mobile, role) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   seed().then((r) => { console.log('Seeded emulator:', r); process.exit(0); }).catch((e) => { console.error(e); process.exit(1); });
 }
+
+/** Test helper: the profile document of the user with this mobile, or null. */
+export async function profileOf(mobile) {
+  const u = await admin.auth().getUserByPhoneNumber(`+91${mobile}`);
+  const s = await db.collection('users').doc(u.uid).get();
+  return s.exists ? s.data() : null;
+}

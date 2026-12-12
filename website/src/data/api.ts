@@ -1,6 +1,6 @@
 // Firestore + Cloud Functions access, one function per operation. Pages never touch Firebase directly.
 import {
-  addDoc, collection, deleteDoc, doc, documentId, getDoc, getDocs, limit, orderBy, query, serverTimestamp,
+  addDoc, collection, collectionGroup, deleteDoc, doc, documentId, getDoc, getDocs, limit, orderBy, query, serverTimestamp,
   setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -23,6 +23,10 @@ export const refs = {
   mandiSync: () => doc(db(), 'config', 'mandi_sync'),
   lot: (id: string) => doc(db(), 'lots', id),
   lotNames: (id: string) => doc(db(), 'lots', id, 'private', 'names'),
+  // Bids: members/admins may list all bids of a lot; a buyer may only query their own (rules enforce it).
+  lotBids: (id: string) => query(collection(db(), 'lots', id, 'bids'), orderBy('pricePerQtl', 'desc'), limit(200)),
+  myLotBids: (id: string, uid: string) => query(collection(db(), 'lots', id, 'bids'), where('buyerUid', '==', uid), limit(50)),
+  myBids: (uid: string) => query(collectionGroup(db(), 'bids'), where('buyerUid', '==', uid), limit(300)),
   settlement: (lotId: string) => doc(db(), 'settlements', lotId),
   myProduce: (uid: string) => query(collection(db(), 'produce'), where('farmerUid', '==', uid), orderBy('createdAt', 'desc'), limit(100)),
   openLots: () => query(collection(db(), 'lots'), where('status', '==', 'open'), orderBy('createdAt', 'desc'), limit(100)),
@@ -180,6 +184,7 @@ export const saveFx = (usdInr: number, uid: string) => setDoc(refs.fx(), { usdIn
 export const adminSetRole = (uid: string, role: Role) => call('adminSetRole', { uid, role });
 export const adminVerifyProduce = (produceId: string, verified: boolean, note: string) => call('adminVerifyProduce', { produceId, verified, note });
 export const adminUpdateLot = (lotId: string, status: string) => call('adminUpdateLot', { lotId, status });
-export const adminMarkPayment = (lotId: string, farmerId: string, paid: boolean) => call('adminMarkPayment', { lotId, farmerId, paid });
+export const adminMarkPayment = (lotId: string, farmerId: string, paid: boolean, reference = '', method = 'bank') =>
+  call('adminMarkPayment', { lotId, farmerId, paid, reference, method });
 export const adminRunMandiImport = () => call<Record<string, unknown>>('fetchMandiPricesNow');
 export const adminSetEnquiryStatus = (id: string, status: string) => updateDoc(doc(db(), 'enquiries', id), { status });

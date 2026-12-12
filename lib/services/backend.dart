@@ -21,7 +21,8 @@ import '../models/user_profile.dart';
 ///   users/{uid}                       profile + role
 ///   produce/{id}                      farmer produce listings
 ///   places/{id}                       farmers-for-pooling, testing / collection centres, logistics
-///   lots/{lotId}                      pooled lots, bids[] (written only by Cloud Functions)
+///   lots/{lotId}                      pooled lots + bestBid/bidCount (written only by Cloud Functions)
+///   lots/{lotId}/bids/{bidId}         bids: bidder, pool farmers and admins can read (Cloud Functions write)
 ///   lots/{lotId}/private/names        farmer names (members, admin, winning buyer only)
 ///   requirements/{id}                 buyer requirements
 ///   settlements/{lotId}               settlement statement (written by Cloud Functions)
@@ -48,6 +49,7 @@ class Backend {
   }
 
   String? get uid => _auth.currentUser?.uid;
+  String? _role; // cached from loadProfile; admins may read every bid (rules allow it)
   Stream<User?> authChanges() => _auth.authStateChanges();
 
   // ------------------------------------------------------------------ auth
@@ -111,6 +113,7 @@ class Backend {
     if (u == null) return null;
     final d = await _db.collection('users').doc(u).get();
     if (!d.exists) return null;
+    _role = d.data()!['role'] as String?;
     return UserProfile.fromJson({...d.data()!, 'id': d.data()!['publicId'] ?? u});
   }
 
@@ -242,9 +245,51 @@ class Backend {
       .orderBy('createdAt', descending: true)
       .limit(100)
       .snapshots()
-      .map((s) => s.docs.map(_lotFrom).toList());
+      .asyncMap((s) async {
+        final bids = await _visibleBids(s.docs);
+        return s.docs.map((d) => _lotFrom(d, List.of(bids[d.id] ?? const <Bid>[]))).toList();
+      });
 
-  PoolLot _lotFrom(DocumentSnapshot<Map<String, dynamic>> d) {
+  Bid _bidFrom(DocumentSnapshot<Map<String, dynamic>> d, String lotId) {
+    final x = d.data()!;
+    return Bid(
+      id: d.id,
+      lotId: lotId,
+      buyerUid: x['buyerUid'] ?? '',
+      buyerName: x['buyerName'] ?? '',
+      pricePerQtl: _d(x['pricePerQtl']),
+      quantityQtl: _d(x['quantityQtl']),
+      validTill: _ts(x['validTill']),
+      placedAt: _ts(x['placedAt']),
+      accepted: x['accepted'] == true,
+    );
+  }
+
+  /// Bids this user may read (Firestore rules decide): own bids via a collection-group query, plus every
+  /// bid on pools where the user is a member farmer. Errors (e.g. permission) just mean "no bids visible".
+  Future<Map<String, List<Bid>>> _visibleBids(List<QueryDocumentSnapshot<Map<String, dynamic>>> lots) async {
+    final me = uid;
+    final out = <String, List<Bid>>{};
+    if (me == null) return out;
+    try {
+      final own = await _db.collectionGroup('bids').where('buyerUid', isEqualTo: me).limit(300).get();
+      for (final b in own.docs) {
+        final lotId = b.reference.parent.parent?.id ?? '';
+        (out[lotId] ??= []).add(_bidFrom(b, lotId));
+      }
+    } catch (_) {}
+    for (final l in lots) {
+      if (_role != 'admin' && !List<String>.from(l.data()['memberUids'] ?? const []).contains(me)) continue;
+      if ((l.data()['bidCount'] ?? 0) == 0) continue;
+      try {
+        final all = await l.reference.collection('bids').limit(200).get();
+        out[l.id] = all.docs.map((b) => _bidFrom(b, l.id)).toList();
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  PoolLot _lotFrom(DocumentSnapshot<Map<String, dynamic>> d, List<Bid> bids) {
     final m = d.data()!;
     final members = (m['members'] as List? ?? const []).cast<Map>().map((x) => PoolMember(
           farmerId: x['farmerId'] ?? '',
@@ -252,16 +297,6 @@ class Backend {
           quantityQtl: _d(x['quantityQtl']),
           distanceKm: _d(x['distanceKm'] ?? 0),
           consent: x['consent'] == true,
-        ));
-    final bids = (m['bids'] as List? ?? const []).cast<Map>().map((x) => Bid(
-          id: x['id'] ?? '',
-          lotId: d.id,
-          buyerName: x['buyerName'] ?? '',
-          pricePerQtl: _d(x['pricePerQtl']),
-          quantityQtl: _d(x['quantityQtl']),
-          validTill: _ts(x['validTill']),
-          placedAt: _ts(x['placedAt']),
-          accepted: x['accepted'] == true,
         ));
     return PoolLot(
       id: d.id,
@@ -272,7 +307,9 @@ class Backend {
       lat: _d(m['lat']),
       lng: _d(m['lng']),
       members: members.toList(),
-      bids: bids.toList(),
+      bids: bids,
+      serverBestBid: m['bestBid'] == null ? null : _d(m['bestBid']),
+      serverBidCount: (m['bidCount'] as num?)?.toInt(),
       reservePrice: m['reservePrice'] == null ? null : _d(m['reservePrice']),
       collectionCenter: m['collectionCenter'],
       qualityNote: m['qualityNote'] ?? '',

@@ -66,8 +66,10 @@ export interface Place {
 
 export interface PoolMember { farmerId: string; quantityQtl: number; distanceKm: number; consent: boolean; declined?: boolean }
 
+/** Stored in lots/{lotId}/bids — readable only by the bidder, the pool's farmers and admins. */
 export interface Bid {
   id: string;
+  lotId: string;
   buyerUid: string;
   buyerName: string;
   pricePerQtl: number;
@@ -89,9 +91,11 @@ export interface Lot {
   members: PoolMember[];
   memberUids: string[];
   totalQtl: number;
-  bids: Bid[];
-  bestBid?: number;
+  bestBid?: number | null;
   bidCount?: number;
+  acceptedBidId?: string;
+  dealPrice?: number;
+  dealQtl?: number;
   status: LotStatus;
   qualityNote: string;
   createdBy: string;
@@ -126,7 +130,10 @@ export interface Settlement {
   net: number;
   platformFeePercent: number;
   logisticsRsPerQtl: number;
-  shares: { farmerId: string; quantityQtl: number; amount: number; paymentStatus: 'pending' | 'paid' }[];
+  shares: { farmerId: string; quantityQtl: number; pooledQtl?: number; amount: number; paymentStatus: 'pending' | 'paid'; paidAt?: Timestamp | Date; paymentRef?: string; paymentMethod?: string }[];
+  /** 'statement' = who is owed what. It is NOT a payment; paymentStatus says what has actually been paid. */
+  recordType?: 'statement';
+  paymentStatus?: 'pending' | 'partial' | 'paid';
   status?: LotStatus;
   createdAt?: Timestamp;
 }

@@ -28,12 +28,29 @@ No Docker or Cloud Run is needed: Hosting serves the built site and Functions ru
 5. **Restrict the browser API key**: Google Cloud console → APIs & Services → Credentials → the "Browser key"
    → Application restrictions: HTTP referrers = your domains; API restrictions: Identity Toolkit, Firestore,
    Cloud Functions, Token Service, Firebase App Check.
-6. **GitHub repository settings** → Secrets and variables → Actions:
-   - Secret `FIREBASE_SERVICE_ACCOUNT` (already used by the backend deploy)
-   - Secret `DATA_GOV_IN_API_KEY` (already added) and optional `GOOGLE_MAPS_API_KEY`
-     (Google Cloud → Credentials → API key restricted to *Places API (New)* and *Geocoding API*)
-   - Variables: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_APP_ID`, `VITE_SITE_URL`
-     (and optionally `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_APPCHECK_SITE_KEY`)
+6. **GitHub repository settings** → Settings → Secrets and variables → Actions. This is the complete list:
+
+   **Secrets** (tab "Secrets"):
+
+   | Name | Needed for | Required? |
+   |---|---|---|
+   | `FIREBASE_SERVICE_ACCOUNT` | backend deploy and website deploy | **Required** (already added) |
+   | `DATA_GOV_IN_API_KEY` | live mandi prices import | Optional (already added); without it the import skips |
+   | `GOOGLE_MAPS_API_KEY` | Google Places "nearby" + address auto-fill on the website | Optional; without it the site uses its own partner list. Restrict the key to *Places API (New)* and *Geocoding API* |
+
+   **Variables** (tab "Variables") — public web config, used only by "Deploy website":
+
+   | Name | Value | Required? |
+   |---|---|---|
+   | `VITE_FIREBASE_API_KEY` | `apiKey` of the Web app (step 3) | **Required** |
+   | `VITE_FIREBASE_APP_ID` | `appId` of the Web app (step 3) | **Required** |
+   | `VITE_SITE_URL` | the address people will use, e.g. `https://yashasvikrishisetu.web.app` | Optional, but set it: without it canonical/SEO links point to `https://yashasvikrishisetu.com` |
+   | `VITE_FIREBASE_MESSAGING_SENDER_ID` | `messagingSenderId` (`223251555742`) | Optional (no feature uses it yet) |
+   | `VITE_APPCHECK_SITE_KEY` | reCAPTCHA Enterprise site key | Optional; only when you turn on App Check |
+
+   So the minimum for a preview deploy is **2 variables** (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_APP_ID`)
+   plus the existing `FIREBASE_SERVICE_ACCOUNT` secret; **3 variables** if you include the recommended `VITE_SITE_URL`.
+   Project id, auth domain, storage bucket and functions region are filled in automatically from `firebase.env.json`.
 
 ## Deploying
 
@@ -68,7 +85,11 @@ up to 24 h). Then add the domain to Authorized domains (step 4) and set `VITE_SI
 ## Security already in place
 - Firestore rules: users edit only their own safe fields; role, publicId and money fields are server-only;
   farmer names stored separately and shown to buyers only after a deal; admin-only collections.
+- Bids are stored per lot in `lots/{id}/bids`: a buyer can read only their own bids; the pool's farmers and
+  admins see all bids. The lot document carries only the best price and bid count. Tested in the emulator suite.
 - All money-moving actions (pool, consent, bid, accept, payments) run in Cloud Functions with validation.
+  Pool quantities come from the farmers' produce listings, not from editable place documents.
+- Settlement = statement only. Recording a payment needs an admin and a UTR reference; "settled" needs all shares paid.
 - Contact form is rate-limited (5/hour per IP) with a honeypot.
 - Hosting headers: HSTS, CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy.
 - No secrets in frontend code or the repository (checked before the PR).

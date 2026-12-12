@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useAuth } from '../../auth/AuthProvider';
-import { useDoc } from '../../data/hooks';
+import { useDoc, useQuery, as } from '../../data/hooks';
 import { acceptBid, declineConsent, giveConsent, placeBid, refs } from '../../data/api';
 import { useFees } from '../../data/useFees';
 import type { Bid, Lot, Settlement } from '../../data/types';
@@ -27,6 +27,9 @@ export default function LotDetail() {
   const isAdmin = profile!.role === 'admin';
   const canSeeNames = isMember || isWinner || isAdmin;
   const names = useDoc(l && canSeeNames ? refs.lotNames(id) : null, (_, d) => (d.names ?? {}) as Record<string, string>, [canSeeNames]);
+  // Pool farmers and admins see every bid; a buyer only ever receives their own bids from Firestore.
+  const seesAllBids = isMember || isAdmin;
+  const bidList = useQuery(l ? (seesAllBids ? refs.lotBids(id) : refs.myLotBids(id, uid)) : null, as<Bid>, [id, seesAllBids, !!l]);
   const settlement = useDoc(l && ['dealConfirmed', 'inTransit', 'settled'].includes(l.status) && (isMember || isWinner || isAdmin) ? refs.settlement(id) : null, (lotId, d) => ({ lotId, ...d }) as Settlement, [l?.status]);
 
   if (lot.loading) return <Card><Skeleton lines={8} /></Card>;
@@ -34,7 +37,7 @@ export default function LotDetail() {
   if (!l) return <Card><EmptyState icon="🔎" title={t('lot.notFound')} action={<Link to="/app/lots" className="btn btn-primary">{t('common.back')}</Link>} /></Card>;
 
   const me = l.members.find((m) => m.farmerId === uid);
-  const bids = [...(l.bids ?? [])].sort((a, b) => b.pricePerQtl - a.pricePerQtl);
+  const bids = [...bidList.data].sort((a, b) => b.pricePerQtl - a.pricePerQtl);
   const isTrader = profile!.role === 'buyer' || profile!.role === 'exporter';
   const stepIdx = LOT_FLOW.indexOf(l.status);
 
@@ -49,7 +52,7 @@ export default function LotDetail() {
       <div className="grid-4">
         <Card className="card-tight"><Stat label={t('lot.total')} value={qty(l.totalQtl)} /></Card>
         <Card className="card-tight"><Stat label={t('lot.farmers')} value={l.members.length} hint={t('lot.consented', { n: l.members.filter((m) => m.consent).length })} /></Card>
-        <Card className="card-tight"><Stat label={t('lot.bestBid')} value={l.bestBid ? rupees(l.bestBid) : '—'} hint={t('lot.bids', { n: bids.length })} /></Card>
+        <Card className="card-tight"><Stat label={t('lot.bestBid')} value={l.bestBid ? rupees(l.bestBid) : '—'} hint={t('lot.bids', { n: l.bidCount ?? 0 })} /></Card>
         <Card className="card-tight"><Stat label={t('lot.closes')} value={<span style={{ fontSize: 'var(--fs-lg)' }}>{dateTimeStr(l.closesAt, lang)}</span>} /></Card>
       </div>
 
@@ -75,8 +78,9 @@ export default function LotDetail() {
             </tbody></table></div>
         </Card>
         <Card>
-          <h2 style={{ fontSize: 'var(--fs-lg)' }}>{t('lot.bidsTitle')}</h2>
-          {bids.length === 0 ? <EmptyState icon="💬" title={t('lot.noBids')} body={l.status === 'open' ? t('lot.noBidsBody') : undefined} /> : (
+          <h2 style={{ fontSize: 'var(--fs-lg)' }}>{seesAllBids ? t('lot.bidsTitle') : t('lot.yourBids')}</h2>
+          {!seesAllBids && <p className="xs muted">🔒 {t('lot.othersPrivate')}</p>}
+          {bids.length === 0 ? <EmptyState icon="💬" title={seesAllBids ? t('lot.noBids') : t('lot.noOwnBids')} body={l.status === 'open' && seesAllBids ? t('lot.noBidsBody') : undefined} /> : (
             <div className="table-wrap"><table className="table">
               <thead><tr><th>{t('lot.buyer')}</th><th className="r">{t('lot.price')}</th><th className="r">{t('form.quantity')}</th><th>{t('lot.validTill')}</th><th><span className="sr-only">{t('common.actions')}</span></th></tr></thead>
               <tbody>{bids.map((b) => (
@@ -187,7 +191,8 @@ export function SettlementCard({ s, names, uid }: { s: Settlement; names: Record
   return (
     <Card>
       <div className="card-header"><h2 style={{ fontSize: 'var(--fs-lg)' }}>🧾 {t('settle.title')}</h2><span className="small muted">{s.buyerName} · {rupees(s.pricePerQtl)}/qtl × {qty(s.quantityQtl)}</span></div>
-      <div className="grid-4" style={{ marginBottom: 12 }}>
+      <Alert tone="info">{t('settle.statementNote')}</Alert>
+      <div className="grid-4" style={{ margin: '12px 0' }}>
         <Stat label={t('settle.sale')} value={rupees(s.sale)} />
         <Stat label={`${t('fees.platform')} (${s.platformFeePercent}%)`} value={rupees(s.fee)} />
         <Stat label={t('fees.logistics')} value={rupees(s.logistics)} />
@@ -199,7 +204,9 @@ export function SettlementCard({ s, names, uid }: { s: Settlement; names: Record
           <tr key={sh.farmerId} className={sh.farmerId === uid ? 'best' : ''}>
             <td>{names[sh.farmerId] || `${t('lot.farmer')} ${i + 1}`}{sh.farmerId === uid && <> <Badge tone="green">{t('lot.you')}</Badge></>}</td>
             <td className="r num">{qty(sh.quantityQtl)}</td><td className="r num"><strong>{rupees(sh.amount)}</strong></td>
-            <td>{sh.paymentStatus === 'paid' ? <Badge tone="green">{t('settle.paid')}</Badge> : <Badge tone="gold">{t('settle.pending')}</Badge>}</td>
+            <td>{sh.paymentStatus === 'paid'
+              ? <><Badge tone="green">{t('settle.paid')}</Badge>{sh.paymentRef && <div className="xs muted">{t('settle.ref')}: {sh.paymentRef}</div>}</>
+              : <Badge tone="gold">{t('settle.pending')}</Badge>}</td>
           </tr>))}
         </tbody></table></div>
     </Card>

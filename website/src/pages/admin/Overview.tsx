@@ -18,7 +18,7 @@ export default function Overview() {
   const { fees } = useFees();
   const byRole = (r: string) => users.data.filter((u) => u.role === r).length;
   const deals = lots.data.filter((l) => ['dealConfirmed', 'inTransit', 'settled'].includes(l.status));
-  const gmv = deals.reduce((s, l) => s + (l.bids.find((b) => b.accepted)?.pricePerQtl ?? 0) * (l.bids.find((b) => b.accepted)?.quantityQtl ?? 0), 0);
+  const gmv = deals.reduce((s, l) => s + (l.dealPrice ?? 0) * (l.dealQtl ?? 0), 0);
   return (
     <div className="stack">
       <PageHead title={t('admin.overview')} subtitle={t('admin.overviewSub')} />

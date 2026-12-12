@@ -133,6 +133,11 @@ exports.adminUpdateLot = onCall(async (req) => {
     if (!(NEXT[lot.status] || []).includes(status)) throw new HttpsError('failed-precondition', `Cannot move a ${lot.status} lot to ${status}`);
     const sRef = db().collection('settlements').doc(lotId);
     const sSnap = await tx.get(sRef);
+    // "Settled" means every farmer has actually been paid, so it needs all shares marked paid first.
+    if (status === 'settled') {
+      const shares = sSnap.exists ? sSnap.data().shares || [] : [];
+      if (!shares.length || shares.some((x) => x.paymentStatus !== 'paid')) throw new HttpsError('failed-precondition', 'Record every farmer payment before marking the deal settled');
+    }
     const pooled = status === 'cancelled' ? await Promise.all((lot.members || []).filter((m) => m.produceId).map((m) => tx.get(db().collection('produce').doc(m.produceId)))) : [];
     tx.update(ref, { status, [`${status}At`]: FieldValue.serverTimestamp() });
     if (sSnap.exists) tx.update(sRef, { status });
@@ -144,21 +149,41 @@ exports.adminUpdateLot = onCall(async (req) => {
 });
 
 // ------------------------------------------------------------------ adminMarkPayment
+// Records that a farmer's share WAS PAID outside the platform (bank transfer / UPI). The platform does not
+// move money. A payment reference (UTR / transaction id) is required so every "paid" can be traced.
+const PAYABLE = ['dealConfirmed', 'inTransit', 'settled'];
+const PAY_METHODS = ['bank', 'upi', 'cheque', 'cash', 'other'];
+function paymentSummary(shares) {
+  const paid = shares.filter((x) => x.paymentStatus === 'paid').length;
+  return paid === 0 ? 'pending' : paid === shares.length ? 'paid' : 'partial';
+}
 exports.adminMarkPayment = onCall(async (req) => {
   await requireAdmin(req);
   const lotId = v.str(req.data && req.data.lotId, 40);
   const farmerId = v.str(req.data && req.data.farmerId, 128);
   const paid = req.data && req.data.paid !== false;
+  const reference = v.str(req.data && req.data.reference, 80) || '';
+  const method = PAY_METHODS.includes(req.data && req.data.method) ? req.data.method : 'bank';
   if (!lotId || !farmerId) throw new HttpsError('invalid-argument', 'lotId and farmerId required');
+  if (paid && reference.length < 4) throw new HttpsError('invalid-argument', 'Enter the payment reference (UTR / transaction id)');
   const ref = db().collection('settlements').doc(lotId);
   let amount = 0;
   await db().runTransaction(async (tx) => {
     const s = await tx.get(ref);
     if (!s.exists) throw new HttpsError('not-found', 'Settlement not found');
-    const shares = s.data().shares || [];
-    if (!shares.some((x) => x.farmerId === farmerId)) throw new HttpsError('not-found', 'Farmer not in this settlement');
-    tx.update(ref, { shares: shares.map((x) => (x.farmerId === farmerId ? (amount = x.amount, { ...x, paymentStatus: paid ? 'paid' : 'pending', paidAt: paid ? new Date() : null }) : x)) });
+    const st = s.data();
+    if (!PAYABLE.includes(st.status)) throw new HttpsError('failed-precondition', `Payments cannot be recorded for a ${st.status} deal`);
+    if (!paid && st.status === 'settled') throw new HttpsError('failed-precondition', 'This deal is already settled');
+    const shares = st.shares || [];
+    const share = shares.find((x) => x.farmerId === farmerId);
+    if (!share) throw new HttpsError('not-found', 'Farmer not in this settlement');
+    amount = share.amount;
+    const next = shares.map((x) => (x.farmerId !== farmerId ? x : paid
+      ? { ...x, paymentStatus: 'paid', paidAt: new Date(), paidBy: req.auth.uid, paymentRef: reference, paymentMethod: method }
+      : { ...x, paymentStatus: 'pending', paidAt: null, paidBy: null, paymentRef: null, paymentMethod: null }));
+    tx.update(ref, { shares: next, paymentStatus: paymentSummary(next), updatedAt: FieldValue.serverTimestamp() });
   });
+  console.log(JSON.stringify({ audit: 'adminMarkPayment', by: req.auth.uid, lotId, farmerId, paid, amount, method }));
   if (paid) await notify(db(), FieldValue, [farmerId], 'paid', { lotId, amount }, `/app/lots/${lotId}`);
   return { ok: true };
 });
@@ -254,4 +279,4 @@ async function refreshFx(fetchImpl = fetch) {
   return { usdInr: inr };
 }
 exports.refreshFxRate = onSchedule({ schedule: '0 9 * * *', timeZone: 'Asia/Kolkata' }, async () => { await refreshFx(); });
-module.exports._internal = { rateLimit, refreshFx };
+module.exports._internal = { paymentSummary, rateLimit, refreshFx };

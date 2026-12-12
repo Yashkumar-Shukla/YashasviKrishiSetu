@@ -33,3 +33,11 @@ test('agmarknet grouping keeps highest modal per market', () => {
   assert.ok(!g.X);
   assert.strictEqual(isoDate('5/11/2026'), '2026-11-05');
 });
+
+test('settlement for a partial bid: each farmer sells the same fraction, shares sum exactly to net', () => {
+  const lot3 = { totalQtl: 100, members: [{ farmerId: 'a', quantityQtl: 33 }, { farmerId: 'b', quantityQtl: 33 }, { farmerId: 'c', quantityQtl: 34 }] };
+  const s = settlement(lot3, { pricePerQtl: 2333.33, quantityQtl: 50 });
+  assert.strictEqual(s.shares.reduce((t, x) => t + x.amount, 0), Math.round(s.net));
+  assert.deepStrictEqual(s.shares.map((x) => x.quantityQtl), [16.5, 16.5, 17]);
+  assert.ok(s.shares.every((x) => x.paymentStatus === 'pending'));
+});

@@ -27,10 +27,10 @@ export function LotCard({ lot, highlight }: { lot: Lot; highlight?: string }) {
         <div className="stat"><span className="stat-label">{t('lot.farmers')}</span><strong className="num">{lot.members?.length ?? 0}</strong></div>
         <div className="stat" style={{ textAlign: 'right' }}><span className="stat-label">{t('lot.bestBid')}</span><strong className="num">{lot.bestBid ? rupees(lot.bestBid) : '—'}</strong></div>
       </div>
-      {lot.status === 'open' && hoursLeft != null && <div className="xs muted" style={{ marginTop: 8 }}>⏱ {hoursLeft > 0 ? t('lot.closesIn', { h: hoursLeft }) : t('lot.closed')} · {t('lot.bids', { n: lot.bidCount ?? lot.bids?.length ?? 0 })}</div>}
+      {lot.status === 'open' && hoursLeft != null && <div className="xs muted" style={{ marginTop: 8 }}>⏱ {hoursLeft > 0 ? t('lot.closesIn', { h: hoursLeft }) : t('lot.closed')} · {t('lot.bids', { n: lot.bidCount ?? 0 })}</div>}
       {highlight && <div style={{ marginTop: 8 }}><Badge tone="saffron">{highlight}</Badge></div>}
     </Link>
   );
 }
 
-export const mapLot = (id: string, d: Record<string, unknown>) => ({ id, members: [], memberUids: [], bids: [], ...d }) as unknown as Lot;
+export const mapLot = (id: string, d: Record<string, unknown>) => ({ id, members: [], memberUids: [], ...d }) as unknown as Lot;

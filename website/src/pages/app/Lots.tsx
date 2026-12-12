@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useAuth } from '../../auth/AuthProvider';
-import { useQuery } from '../../data/hooks';
+import { useQuery, as } from '../../data/hooks';
+import type { Bid } from '../../data/types';
 import { refs } from '../../data/api';
 import { Card, EmptyState, ErrorState, Field, PageHead, Select, Skeleton, Tabs } from '../../components/ui';
 import { LotCard, mapLot } from '../../components/LotCard';
@@ -42,7 +43,8 @@ function Marketplace() {
   const [cropF, setCropF] = useState('');
   const [gradeF, setGradeF] = useState('');
   const [sort, setSort] = useState<'new' | 'qty' | 'closing'>('new');
-  const mine = open.data.filter((l) => (l.bids ?? []).some((b) => b.buyerUid === uid));
+  const myBids = useQuery(refs.myBids(uid), as<Bid>, [uid]);
+  const mine = useMemo(() => { const ids = new Set(myBids.data.map((b) => b.lotId)); return open.data.filter((l) => ids.has(l.id)); }, [open.data, myBids.data]);
   const list = useMemo(() => {
     let xs = tab === 'open' ? open.data : tab === 'mine' ? mine : won.data;
     if (cropF) xs = xs.filter((l) => l.crop === cropF);

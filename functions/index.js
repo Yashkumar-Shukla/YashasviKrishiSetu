@@ -64,15 +64,29 @@ exports.createPool = onCall(async (req) => {
   }
 
   for (const id of placeIds) {
+    if (typeof id !== 'string' || !id) continue;
     const s = await db.collection('places').doc(id).get();
     if (!s.exists) continue;
     const d = s.data();
     if (d.type !== 'farmer' || d.crop !== crop || d.grade !== grade || d.active === false) continue;
     const farmerId = d.ownerUid || id; // seeded sample farmers have no account
     if (memberUids.includes(farmerId)) continue;
+    // Place docs are written by farmers themselves, so for real accounts the quantity is taken from
+    // their produce listing (which must be theirs, listed, same crop and grade), never from the place doc.
+    let quantityQtl = d.quantityQtl || 0;
+    if (d.ownerUid) {
+      if (!d.produceId) continue;
+      const ps = await db.collection('produce').doc(String(d.produceId)).get();
+      const pd = ps.exists ? ps.data() : null;
+      if (!pd || pd.farmerUid !== d.ownerUid || pd.status !== 'listed' || pd.crop !== crop || pd.grade !== grade) continue;
+      quantityQtl = pd.quantityQtl;
+    } else if (d.sample !== true) {
+      continue; // only seeded demo farmers may be accountless
+    }
+    if (!(typeof quantityQtl === 'number' && quantityQtl > 0 && quantityQtl <= 100000)) continue;
     members.push({
       farmerId,
-      quantityQtl: d.quantityQtl || 0,
+      quantityQtl,
       distanceKm: typeof lat === 'number' ? Math.round(distanceKm(lat, lng, d.lat, d.lng) * 10) / 10 : 0,
       // Real farmers must confirm; sample farmers (no account) are treated as consented for demos.
       consent: !d.ownerUid,
@@ -96,7 +110,9 @@ exports.createPool = onCall(async (req) => {
       lat: typeof lat === 'number' ? lat : null,
       lng: typeof lng === 'number' ? lng : null,
       members, memberUids, totalQtl,
-      bids: [],
+      // Bids live in lots/{id}/bids (readable only by the bidder, pool members and admins).
+      // The lot itself only shows the best price and how many bids there are.
+      bestBid: null, bidCount: 0,
       status: members.every((m) => m.consent) ? 'open' : 'forming',
       qualityNote: `Self-declared grade ${grade}. Lab verification pending.`,
       createdBy: uid,
@@ -128,11 +144,17 @@ exports.giveConsent = onCall(async (req) => {
     const mine = lot.members.find((m) => m.farmerId === uid);
     // Firestore transactions: all reads before writes.
     const pSnap = mine && mine.produceId ? await tx.get(db.collection('produce').doc(mine.produceId)) : null;
-    const members = lot.members.map((m) => (m.farmerId === uid ? { ...m, consent: true } : m));
-    const update = { members };
+    let qty = mine ? mine.quantityQtl : 0;
+    if (mine && mine.produceId) {
+      const pd = pSnap && pSnap.exists ? pSnap.data() : null;
+      if (!pd || pd.farmerUid !== uid || pd.status !== 'listed') throw new HttpsError('failed-precondition', 'Your produce listing is no longer available for this pool');
+      qty = pd.quantityQtl;
+    }
+    const members = lot.members.map((m) => (m.farmerId === uid ? { ...m, consent: true, quantityQtl: qty } : m));
+    const update = { members, totalQtl: members.reduce((t, m) => t + (m.quantityQtl || 0), 0) };
     if (members.every((m) => m.consent || m.declined)) update.status = 'open';
     tx.update(ref, update);
-    if (pSnap && pSnap.exists && pSnap.data().farmerUid === uid && pSnap.data().status === 'listed') tx.update(pSnap.ref, { status: 'pooled', lotId: ref.id });
+    if (pSnap && pSnap.exists) tx.update(pSnap.ref, { status: 'pooled', lotId: ref.id });
     opened = update.status === 'open' ? lot.memberUids || [] : null;
   });
   if (opened) await notify(db, FieldValue, opened, 'lotOpen', { lotId }, `/app/lots/${lotId}`);
@@ -153,8 +175,10 @@ exports.placeBid = onCall(async (req) => {
     const lot = snap.exists ? snap.data() : null;
     const err = validateBid(lot, { pricePerQtl, quantityQtl, validDays });
     if (err) throw new HttpsError('failed-precondition', err);
+    const bidRef = ref.collection('bids').doc();
     const bid = {
-      id: db.collection('_').doc().id,
+      id: bidRef.id,
+      lotId,
       buyerUid: uid,
       buyerName: me.orgName || me.name || 'Buyer',
       pricePerQtl, quantityQtl,
@@ -162,8 +186,9 @@ exports.placeBid = onCall(async (req) => {
       placedAt: Timestamp.now(),
       accepted: false,
     };
-    const best = Math.max(pricePerQtl, ...(lot.bids || []).map((b) => b.pricePerQtl));
-    tx.update(ref, { bids: FieldValue.arrayUnion(bid), bestBid: best, bidCount: (lot.bids || []).length + 1 });
+    tx.set(bidRef, bid);
+    // Public summary only: best price and number of bids. No buyer identity on the lot document.
+    tx.update(ref, { bestBid: Math.max(pricePerQtl, lot.bestBid || 0), bidCount: (lot.bidCount || 0) + 1, lastBidAt: FieldValue.serverTimestamp() });
     members = lot.memberUids || [];
   });
   await notify(db, FieldValue, members, 'newBid', { lotId, price: pricePerQtl, qty: quantityQtl }, `/app/lots/${lotId}`);
@@ -185,18 +210,25 @@ exports.acceptBid = onCall(async (req) => {
     const lot = snap.data();
     if (me.role !== 'admin' && !(lot.memberUids || []).includes(uid)) throw new HttpsError('permission-denied', 'Only pool members can accept');
     if (lot.status !== 'open') throw new HttpsError('failed-precondition', 'Lot is not open');
-    const bid = (lot.bids || []).find((b) => b.id === bidId);
-    if (!bid) throw new HttpsError('not-found', 'Bid not found');
+    const bidSnap = await tx.get(ref.collection('bids').doc(bidId));
+    if (!bidSnap.exists) throw new HttpsError('not-found', 'Bid not found');
+    const bid = bidSnap.data();
+    if (bid.quantityQtl > lot.totalQtl) throw new HttpsError('failed-precondition', 'Bid quantity is more than the pool now has');
     if (bid.validTill.toDate() < new Date()) throw new HttpsError('failed-precondition', 'This bid has expired');
     const produceRefs = (lot.members || []).filter((m) => m.produceId).map((m) => db.collection('produce').doc(m.produceId));
     const produceSnaps = await Promise.all(produceRefs.map((r) => tx.get(r)));
-    const bids = lot.bids.map((b) => ({ ...b, accepted: b.id === bidId }));
-    tx.update(ref, { bids, status: 'dealConfirmed', winnerUid: bid.buyerUid, dealAt: FieldValue.serverTimestamp() });
+    tx.update(bidSnap.ref, { accepted: true, acceptedAt: FieldValue.serverTimestamp(), acceptedBy: uid });
+    tx.update(ref, { status: 'dealConfirmed', winnerUid: bid.buyerUid, acceptedBidId: bidId, dealPrice: bid.pricePerQtl, dealQtl: bid.quantityQtl, dealAt: FieldValue.serverTimestamp() });
+    // A settlement is a STATEMENT of who is owed what. It does not move money. Each farmer share starts
+    // as paymentStatus 'pending' and only an admin can record a payment (with a reference) once it was
+    // actually made outside the platform. paymentStatus on the settlement summarises those shares.
     tx.set(db.collection('settlements').doc(lotId), {
-      lotId, buyerUid: bid.buyerUid, buyerName: bid.buyerName,
+      lotId, buyerUid: bid.buyerUid, buyerName: bid.buyerName, bidId,
       pricePerQtl: bid.pricePerQtl, quantityQtl: bid.quantityQtl,
       memberUids: lot.memberUids || [],
       ...settlement(lot, bid, feeCfg),
+      recordType: 'statement',
+      paymentStatus: 'pending',
       status: 'dealConfirmed',
       createdAt: FieldValue.serverTimestamp(),
     });

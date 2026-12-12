@@ -22,15 +22,23 @@ service cloud.firestore {
         && (!('lat' in d) || (d.lat is number && d.lat >= 6 && d.lat <= 38))
         && (!('lng' in d) || (d.lng is number && d.lng >= 68 && d.lng <= 98));
     }
+    // Fields a user may write on their own profile (website + Android app). Anything else
+    // (roleChangedBy, verification flags, ...) is server/admin only.
+    function profileKeys() {
+      return ['role', 'publicId', 'name', 'mobile', 'state', 'district', 'village', 'landAcres', 'crops',
+              'orgName', 'lang', 'consentPooling', 'lat', 'lng', 'createdAt', 'updatedAt'];
+    }
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.role in ['farmer', 'buyer', 'exporter']
+        && request.resource.data.keys().hasOnly(profileKeys())
         && validProfile(request.resource.data);
       allow update: if signedIn() && (
         isAdmin() ||
         (request.auth.uid == uid && request.resource.data.role == resource.data.role
           && request.resource.data.get('publicId', '') == resource.data.get('publicId', '')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(profileKeys())
           && (!('name' in request.resource.data) || validProfile(request.resource.data)))
       );
       allow delete: if isAdmin();
@@ -49,11 +57,19 @@ service cloud.firestore {
       allow read: if signedIn() && (resource.data.farmerUid == request.auth.uid || isAdmin() || role() == 'agent');
       allow create: if isFarmer() && request.resource.data.farmerUid == request.auth.uid
         && request.resource.data.quantityQtl is number && request.resource.data.quantityQtl > 0
-        && request.resource.data.status == 'listed';
-      allow update: if signedIn() && (isAdmin() || role() == 'agent' ||
-        (resource.data.farmerUid == request.auth.uid && request.resource.data.farmerUid == request.auth.uid
-         && request.resource.data.labVerified == resource.data.labVerified
-         && request.resource.data.status == resource.data.status));
+        && request.resource.data.quantityQtl <= 100000
+        && request.resource.data.status == 'listed'
+        && request.resource.data.get('labVerified', false) == false
+        && !('lotId' in request.resource.data) && !('verifiedBy' in request.resource.data);
+      // Owners may edit a listing only while it is not in a pool/deal, and never its status,
+      // verification or pool link (those change only through Cloud Functions). Lab verification
+      // by admins/agents goes through the adminVerifyProduce function.
+      allow update: if signedIn() && (isAdmin() ||
+        (resource.data.farmerUid == request.auth.uid && resource.data.status == 'listed'
+         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+              ['variety', 'quantityQtl', 'harvestYear', 'moisturePct', 'grade', 'expectedPrice', 'lat', 'lng', 'village', 'updatedAt'])
+         && request.resource.data.quantityQtl is number && request.resource.data.quantityQtl > 0
+         && request.resource.data.quantityQtl <= 100000));
       // Owners can withdraw produce only while it is not part of a pool or deal.
       allow delete: if signedIn() && ((resource.data.farmerUid == request.auth.uid && resource.data.status == 'listed') || isAdmin());
     }
@@ -63,16 +79,36 @@ service cloud.firestore {
     // Farmer entries (for pooling): visible to other farmers and admins only, never buyers.
     match /places/{id} {
       allow read: if signedIn() && (resource.data.type != 'farmer' || isFarmer() || isAdmin() || role() == 'agent');
+      // A farmer's own entry must point at their own produce listing (checked after the batch that
+      // creates both). createPool reads quantities from produce, never from this document.
       allow create, update: if isAdmin() ||
         (isFarmer() && request.resource.data.type == 'farmer' && request.resource.data.ownerUid == request.auth.uid
-         && (resource == null || resource.data.ownerUid == request.auth.uid));
+         && (resource == null || resource.data.ownerUid == request.auth.uid)
+         && request.resource.data.get('sample', false) == false
+         && request.resource.data.produceId is string
+         && getAfter(/databases/$(database)/documents/produce/$(request.resource.data.produceId)).data.farmerUid == request.auth.uid);
       allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
     }
 
     // ---------------- lots: readable by all signed-in users; written only by Cloud Functions
+    // The lot document holds no buyer identities: only bestBid + bidCount. Members are listed by uid.
+    function lotData(lotId) { return get(/databases/$(database)/documents/lots/$(lotId)).data; }
     match /lots/{lotId} {
       allow read: if signedIn();
-      allow write: if isAdmin();
+      // Even admins change lots only through Cloud Functions (adminUpdateLot etc.), so status rules
+      // such as "settled needs every farmer paid" cannot be bypassed from a client.
+      allow write: if false;
+
+      // Bids: a buyer sees only their own bids; pool members (the sellers) and admins see all bids
+      // of that lot. Nobody writes bids directly (placeBid / acceptBid functions only).
+      match /bids/{bidId} {
+        allow read: if signedIn() && (
+          resource.data.buyerUid == request.auth.uid ||
+          isAdmin() ||
+          request.auth.uid in lotData(lotId).memberUids
+        );
+        allow write: if false;
+      }
 
       match /private/{doc} {
         allow read: if signedIn() && (
@@ -80,7 +116,7 @@ service cloud.firestore {
           request.auth.uid in get(/databases/$(database)/documents/lots/$(lotId)).data.memberUids ||
           request.auth.uid == get(/databases/$(database)/documents/lots/$(lotId)).data.get('winnerUid', '')
         );
-        allow write: if isAdmin();
+        allow write: if false;
       }
     }
 
@@ -91,7 +127,14 @@ service cloud.firestore {
         && request.resource.data.quantityQtl is number && request.resource.data.quantityQtl > 0
         && request.resource.data.crop is string && request.resource.data.crop.size() <= 40
         && request.resource.data.deliveryLocation is string && request.resource.data.deliveryLocation.size() <= 120;
-      allow update, delete: if signedIn() && (resource.data.buyerUid == request.auth.uid || isAdmin());
+      allow update: if signedIn() && (isAdmin() ||
+        (resource.data.buyerUid == request.auth.uid && request.resource.data.buyerUid == request.auth.uid));
+      allow delete: if signedIn() && (resource.data.buyerUid == request.auth.uid || isAdmin());
+    }
+
+    // "My bids" across all lots (collection-group query on buyerUid) — same privacy as above.
+    match /{path=**}/bids/{bidId} {
+      allow read: if signedIn() && (resource.data.buyerUid == request.auth.uid || isAdmin());
     }
 
     // ---------------- settlements: lot members, winning buyer, admin

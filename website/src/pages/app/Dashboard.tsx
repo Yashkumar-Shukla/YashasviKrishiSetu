@@ -3,7 +3,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { useAuth } from '../../auth/AuthProvider';
 import { useQuery, as } from '../../data/hooks';
 import { refs } from '../../data/api';
-import type { Produce, Requirement, Settlement, Lot } from '../../data/types';
+import type { Bid, Produce, Requirement, Settlement, Lot } from '../../data/types';
 import { Alert, Card, EmptyState, ErrorState, PageHead, Skeleton, Stat } from '../../components/ui';
 import { LotCard, mapLot } from '../../components/LotCard';
 import { qty, rupees } from '../../lib/format';
@@ -34,8 +34,11 @@ function FarmerDashboard() {
   const setts = useQuery(refs.mySettlementsFarmer(uid), (id, d) => ({ lotId: id, ...d }) as Settlement, [uid]);
   const listedQty = produce.data.filter((p) => p.status === 'listed').reduce((s, p) => s + p.quantityQtl, 0);
   const pendingConsent = lots.data.filter((l) => l.status === 'forming' && l.members.some((m) => m.farmerId === uid && !m.consent && !m.declined));
-  const withBids = lots.data.filter((l) => l.status === 'open' && (l.bids?.length ?? 0) > 0);
-  const earned = setts.data.reduce((s, x) => s + (x.shares?.find((sh) => sh.farmerId === uid)?.amount ?? 0), 0);
+  const withBids = lots.data.filter((l) => l.status === 'open' && (l.bidCount ?? 0) > 0);
+  // Only shares an admin has recorded as actually paid count as earned; the rest is still due.
+  const myShares = setts.data.flatMap((x) => (x.shares ?? []).filter((sh) => sh.farmerId === uid));
+  const earned = myShares.filter((sh) => sh.paymentStatus === 'paid').reduce((s, sh) => s + sh.amount, 0);
+  const due = myShares.filter((sh) => sh.paymentStatus !== 'paid').reduce((s, sh) => s + sh.amount, 0);
   const noLocation = !inIndia({ lat: profile!.lat, lng: profile!.lng });
   return (
     <div className="stack">
@@ -45,7 +48,7 @@ function FarmerDashboard() {
         <Card className="card-tight"><Stat label={t('dash.listed')} value={produce.loading ? '…' : qty(listedQty)} hint={t('dash.listings', { n: produce.data.length })} /></Card>
         <Card className="card-tight"><Stat label={t('dash.activePools')} value={lots.loading ? '…' : lots.data.filter((l) => ['forming', 'open'].includes(l.status)).length} /></Card>
         <Card className="card-tight"><Stat label={t('dash.awaiting')} value={lots.loading ? '…' : pendingConsent.length + withBids.length} hint={t('dash.awaitingHint')} /></Card>
-        <Card className="card-tight"><Stat label={t('dash.earned')} value={setts.loading ? '…' : rupees(earned)} hint={t('dash.earnedHint')} /></Card>
+        <Card className="card-tight"><Stat label={t('dash.earned')} value={setts.loading ? '…' : rupees(earned)} hint={t('dash.earnedHint', { due: rupees(due) })} /></Card>
       </div>
       <div className="grid-4">
         {[
@@ -73,7 +76,8 @@ function TraderDashboard() {
   const open = useQuery(refs.openLots(), mapLot, []);
   const won = useQuery(refs.wonLots(uid), mapLot, [uid]);
   const reqs = useQuery(refs.requirements(), as<Requirement>, []);
-  const myBids = open.data.flatMap((l) => (l.bids ?? []).filter((b) => b.buyerUid === uid).map((b) => ({ lot: l, bid: b })));
+  const bids = useQuery(refs.myBids(uid), as<Bid>, [uid]);
+  const myBids = bids.data.flatMap((b) => { const lot = open.data.find((l) => l.id === b.lotId); return lot ? [{ lot, bid: b }] : []; });
   const leading = myBids.filter(({ lot, bid }) => bid.pricePerQtl >= (lot.bestBid ?? 0)).length;
   return (
     <div className="stack">

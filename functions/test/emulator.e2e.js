@@ -40,7 +40,15 @@ async function client(uid) {
   await check('buyer reads fees', fs.getDoc(fs.doc(b1.db, 'config/fees')), true);
   const pref = fs.doc(fs.collection(f1.db, 'produce'));
   await check('farmer adds produce', fs.setDoc(pref, { farmerUid: 'f1', crop: 'Wheat', grade: 'A', quantityQtl: 40, status: 'listed', variety: 'HD', labVerified: false }), true);
-  await check('farmer publishes place', fs.setDoc(fs.doc(f1.db, 'places/produce_' + pref.id), { type: 'farmer', ownerUid: 'f1', name: 'Yash', lat: 29.7, lng: 76.9, crop: 'Wheat', grade: 'A', quantityQtl: 40 }), true);
+  await check('farmer publishes place', fs.setDoc(fs.doc(f1.db, 'places/produce_' + pref.id), { type: 'farmer', ownerUid: 'f1', produceId: pref.id, name: 'Yash', lat: 29.7, lng: 76.9, crop: 'Wheat', grade: 'A', quantityQtl: 40 }), true);
+  await check('place without own produce rejected', fs.setDoc(fs.doc(f1.db, 'places/fake1'), { type: 'farmer', ownerUid: 'f1', name: 'Yash', lat: 29.7, lng: 76.9, crop: 'Wheat', grade: 'A', quantityQtl: 900 }), false);
+  await check('farmer cannot mark own place as sample', fs.setDoc(fs.doc(f1.db, 'places/fake2'), { type: 'farmer', ownerUid: 'f1', produceId: pref.id, sample: true, name: 'Yash', lat: 29.7, lng: 76.9, crop: 'Wheat', grade: 'A', quantityQtl: 40 }), false);
+  await check('produce cannot be created lab-verified', fs.setDoc(fs.doc(fs.collection(f1.db, 'produce')), { farmerUid: 'f1', crop: 'Wheat', grade: 'A', quantityQtl: 5, status: 'listed', labVerified: true }), false);
+  await check('produce cannot be created already pooled', fs.setDoc(fs.doc(fs.collection(f1.db, 'produce')), { farmerUid: 'f1', crop: 'Wheat', grade: 'A', quantityQtl: 5, status: 'pooled', labVerified: false }), false);
+  await check('owner edits listed produce quantity', fs.updateDoc(pref, { quantityQtl: 40 }), true);
+  await check('owner cannot change produce status', fs.updateDoc(pref, { status: 'sold' }), false);
+  await check('profile cannot carry extra server fields', fs.setDoc(fs.doc((await client('x1')).db, 'users/x1'), { role: 'buyer', name: 'Extra Field', kycVerified: true }), false);
+  await check('user cannot add server-only field', fs.setDoc(fs.doc(f1.db, 'users/f1'), { roleChangedBy: 'adm' }, { merge: true }), false);
   await check('buyer cannot read farmer place', fs.getDoc(fs.doc(b1.db, 'places/sample_F101')), false);
   await check('buyer reads testing centre', fs.getDoc(fs.doc(b1.db, 'places/sample_T201')), true);
   const qq = (db, t) => fs.getDocs(fs.query(fs.collection(db, 'places'), fs.where('type', '==', t), fs.where('lat', '>=', 28), fs.where('lat', '<=', 31)));
@@ -57,11 +65,14 @@ async function client(uid) {
   await fs.setDoc(fs.doc(f2.db, 'users/f2'), { role: 'farmer', name: 'Second' });
   const p2 = fs.doc(fs.collection(f2.db, 'produce'));
   await fs.setDoc(p2, { farmerUid: 'f2', crop: 'Wheat', grade: 'A', quantityQtl: 30, status: 'listed', labVerified: false });
-  await fs.setDoc(fs.doc(f2.db, 'places/produce_' + p2.id), { type: 'farmer', ownerUid: 'f2', produceId: p2.id, name: 'Second', lat: 29.71, lng: 76.9, crop: 'Wheat', grade: 'A', quantityQtl: 30 });
+  // place doc claims 300 qtl but the produce listing says 30: the pool must use 30
+  await fs.setDoc(fs.doc(f2.db, 'places/produce_' + p2.id), { type: 'farmer', ownerUid: 'f2', produceId: p2.id, name: 'Second', lat: 29.71, lng: 76.9, crop: 'Wheat', grade: 'A', quantityQtl: 300 });
   const r2 = await check('pool with real farmer', f1.call('createPool', { crop: 'Wheat', grade: 'A', placeIds: ['produce_' + p2.id, 'sample_F103'], lat: 29.7, lng: 76.95 }), true);
   const lot2 = r2 && r2.data.lotId;
   const st = async () => (await admin.firestore().doc('lots/' + lot2).get()).data().status;
   results.push([(await st()) === 'forming' ? 'PASS' : 'FAIL', 'lot forming until consent', await st()]);
+  const l2m = (await admin.firestore().doc('lots/' + lot2).get()).data().members.find((m) => m.farmerId === 'f2');
+  results.push([l2m && l2m.quantityQtl === 30 ? 'PASS' : 'FAIL', 'pool uses produce quantity, not forged place quantity', l2m && l2m.quantityQtl]);
   await check('buyer cannot bid on forming lot', b1.call('placeBid', { lotId: lot2, pricePerQtl: 2600, quantityQtl: 10, validDays: 2 }), false);
   await check('non-member cannot consent', b1.call('giveConsent', { lotId: lot2 }), false);
   await check('invited farmer consents', f2.call('giveConsent', { lotId: lot2 }), true);
@@ -76,7 +87,31 @@ async function client(uid) {
   await check('buyer bids', b1.call('placeBid', { lotId, pricePerQtl: 2610, quantityQtl: 125, validDays: 2 }), true);
   await check('buyer2 bids', b2.call('placeBid', { lotId, pricePerQtl: 2590, quantityQtl: 125, validDays: 2 }), true);
   const lot = (await admin.firestore().doc('lots/' + lotId).get()).data();
-  const best = lot.bids.find((b) => b.pricePerQtl === 2610);
+  const allBids = (await admin.firestore().collection(`lots/${lotId}/bids`).get()).docs.map((d) => d.data());
+  const best = allBids.find((b) => b.pricePerQtl === 2610);
+  const b2bid = allBids.find((b) => b.buyerUid === 'b2');
+
+  // ---------------- bid privacy (enforced by rules, not the UI)
+  const lotJson = JSON.stringify(lot);
+  results.push([!('bids' in lot) && !lotJson.includes('b1') && !lotJson.includes('b2') && !lotJson.includes('Mills') ? 'PASS' : 'FAIL', 'lot document holds no buyer identities', Object.keys(lot).join(',')]);
+  results.push([lot.bestBid === 2610 && lot.bidCount === 2 ? 'PASS' : 'FAIL', 'lot shows only best price + bid count', `${lot.bestBid}/${lot.bidCount}`]);
+  await check('buyer reads own bid', fs.getDoc(fs.doc(b1.db, `lots/${lotId}/bids/${best.id}`)), true);
+  await check("buyer cannot read another buyer's bid", fs.getDoc(fs.doc(b1.db, `lots/${lotId}/bids/${b2bid.id}`)), false);
+  await check("buyer cannot list a lot's bids", fs.getDocs(fs.collection(b1.db, `lots/${lotId}/bids`)), false);
+  await check("buyer cannot query another buyer's bids", fs.getDocs(fs.query(fs.collection(b1.db, `lots/${lotId}/bids`), fs.where('buyerUid', '==', 'b2'))), false);
+  await check('buyer cannot collection-group query all bids', fs.getDocs(fs.collectionGroup(b1.db, 'bids')), false);
+  await check("buyer cannot collection-group query another buyer", fs.getDocs(fs.query(fs.collectionGroup(b1.db, 'bids'), fs.where('buyerUid', '==', 'b2'))), false);
+  const ownCg = await check('buyer collection-group queries own bids', fs.getDocs(fs.query(fs.collectionGroup(b1.db, 'bids'), fs.where('buyerUid', '==', 'b1'))), true);
+  results.push([ownCg && ownCg.size >= 1 && ownCg.docs.every((d) => d.data().buyerUid === 'b1') ? 'PASS' : 'FAIL', 'own-bid query returns only own bids', ownCg && ownCg.size]);
+  const ownLot = await check('buyer queries own bids on a lot', fs.getDocs(fs.query(fs.collection(b1.db, `lots/${lotId}/bids`), fs.where('buyerUid', '==', 'b1'))), true);
+  results.push([ownLot && ownLot.docs.every((d) => d.data().buyerUid === 'b1') ? 'PASS' : 'FAIL', 'lot own-bid query only own', ownLot && ownLot.size]);
+  await check('buyer cannot write a bid directly', fs.setDoc(fs.doc(b1.db, `lots/${lotId}/bids/forged`), { buyerUid: 'b1', pricePerQtl: 9999, quantityQtl: 1 }), false);
+  await check('buyer cannot edit own bid directly', fs.updateDoc(fs.doc(b1.db, `lots/${lotId}/bids/${best.id}`), { pricePerQtl: 1 }), false);
+  const memberBids = await check('pool farmer lists all bids', fs.getDocs(fs.collection(f1.db, `lots/${lotId}/bids`)), true);
+  results.push([memberBids && memberBids.size === 2 ? 'PASS' : 'FAIL', 'pool farmer sees every bid', memberBids && memberBids.size]);
+  await check('non-member farmer cannot list bids', fs.getDocs(fs.collection(f2.db, `lots/${lotId}/bids`)), false);
+  await check('admin lists all bids', fs.getDocs(fs.collectionGroup(ad.db, 'bids')), true);
+  await check('accepting unknown bid fails', f1.call('acceptBid', { lotId, bidId: 'nope' }), false);
   await check('buyer cannot accept', b1.call('acceptBid', { lotId, bidId: best.id }), false);
   await check('member accepts bid', f1.call('acceptBid', { lotId, bidId: best.id }), true);
   await check('winner reads settlement', fs.getDoc(fs.doc(b1.db, 'settlements/' + lotId)), true);
@@ -143,10 +178,28 @@ async function client(uid) {
   await check('farmer cannot call adminUpdateLot', f1.call('adminUpdateLot', { lotId, status: 'inTransit' }), false);
   await check('admin cannot skip to settled', ad.call('adminUpdateLot', { lotId, status: 'settled' }), false);
   await check('admin marks in transit', ad.call('adminUpdateLot', { lotId, status: 'inTransit' }), true);
-  await check('admin marks settled', ad.call('adminUpdateLot', { lotId, status: 'settled' }), true);
-  await check('admin marks payment', ad.call('adminMarkPayment', { lotId, farmerId: 'f1', paid: true }), true);
+  // settlement record vs payment
+  const s1 = (await admin.firestore().doc('settlements/' + lotId).get()).data();
+  results.push([s1.recordType === 'statement' && s1.paymentStatus === 'pending' && s1.shares.every((x) => x.paymentStatus === 'pending') ? 'PASS' : 'FAIL', 'new settlement is a statement, nothing paid', s1.paymentStatus]);
+  results.push([s1.shares.reduce((t, x) => t + x.amount, 0) === Math.round(s1.net) ? 'PASS' : 'FAIL', 'farmer shares add up to net', `${s1.shares.reduce((t, x) => t + x.amount, 0)} vs ${s1.net}`]);
+  await check('cannot mark settled before farmers are paid', ad.call('adminUpdateLot', { lotId, status: 'settled' }), false);
+  await check('payment needs a reference', ad.call('adminMarkPayment', { lotId, farmerId: 'f1', paid: true }), false);
+  await check('farmer cannot record payment', f1.call('adminMarkPayment', { lotId, farmerId: 'f1', paid: true, reference: 'UTR12345' }), false);
+  await check('admin records payment with UTR', ad.call('adminMarkPayment', { lotId, farmerId: 'f1', paid: true, reference: 'UTR12345', method: 'upi' }), true);
+  const sp = (await admin.firestore().doc('settlements/' + lotId).get()).data();
+  results.push([sp.paymentStatus === 'partial' && sp.shares.find((x) => x.farmerId === 'f1').paymentRef === 'UTR12345' ? 'PASS' : 'FAIL', 'partial payment recorded with reference', sp.paymentStatus]);
+  await check('still cannot settle with unpaid farmers', ad.call('adminUpdateLot', { lotId, status: 'settled' }), false);
+  for (const sh of sp.shares.filter((x) => x.paymentStatus !== 'paid')) await ad.call('adminMarkPayment', { lotId, farmerId: sh.farmerId, paid: true, reference: 'UTR-' + sh.farmerId });
+  await check('admin marks settled once all paid', ad.call('adminUpdateLot', { lotId, status: 'settled' }), true);
   const s2 = (await admin.firestore().doc('settlements/' + lotId).get()).data();
-  results.push([s2.status === 'settled' && s2.shares.find((x) => x.farmerId === 'f1').paymentStatus === 'paid' ? 'PASS' : 'FAIL', 'settlement status + payment', s2.status]);
+  results.push([s2.status === 'settled' && s2.paymentStatus === 'paid' ? 'PASS' : 'FAIL', 'settlement status + payment', `${s2.status}/${s2.paymentStatus}`]);
+  await check('cannot un-pay a settled deal', ad.call('adminMarkPayment', { lotId, farmerId: 'f1', paid: false }), false);
+  await check('admin cannot bypass functions to settle a lot', fs.updateDoc(fs.doc(ad.db, 'lots/' + lot2), { status: 'settled' }), false);
+  await check('nobody writes settlements directly', fs.updateDoc(fs.doc(ad.db, 'settlements/' + lotId), { net: 1 }), false);
+  await check('buyer cannot transfer a requirement', (async () => {
+    const rq = await fs.addDoc(fs.collection(b1.db, 'requirements'), { buyerUid: 'b1', crop: 'Wheat', quantityQtl: 10, deliveryLocation: 'Karnal' });
+    await fs.updateDoc(rq, { buyerUid: 'b2' });
+  })(), false);
   await check('farmer cannot verify produce', f1.call('adminVerifyProduce', { produceId: p2.id, verified: true }), false);
   await check('admin verifies produce', ad.call('adminVerifyProduce', { produceId: p2.id, verified: true, note: 'Lab report 42' }), true);
   await check('farmer cannot self-verify', fs.updateDoc(fs.doc(f2.db, 'produce/' + p2.id), { labVerified: false }), false);

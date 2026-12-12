@@ -22,13 +22,11 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md) · Scope: [PROJECT_SPEC.md](PROJECT_S
 | Live mandi prices | Already wired; needs the backend deployed (Blaze + IAM) so the scheduled import runs |
 | Google Places "nearby" + address auto-fill | Optional `GOOGLE_MAPS_API_KEY` secret; without it the site uses its own partner list |
 | Export prices | Entered by admin (no free official live FOB feed); demo figures are labelled |
-| Payments | Not built: settlements record payment status only. A gateway (Razorpay / bank escrow) needs a business account |
+| Payments | Not built. A settlement is a statement of who is owed what; the platform moves no money. An admin records each farmer payment made outside the platform (bank/UPI) with a UTR reference, and a deal can be marked "settled" only after every farmer share is recorded as paid. A gateway (Razorpay / bank escrow) needs a business account |
 | Produce photos / lab report uploads | Not built (needs Cloud Storage rules + moderation) |
 | Legal pages | Template text; have a lawyer review |
 
 ## Known limitations
-- Bid list (buyer name + price) on a lot is readable by any signed-in user; the UI hides other buyers'
-  names from traders. Moving bids to a server-filtered view is a later hardening step.
 - Transport cost uses straight-line distance × 1.3, not actual road routing.
 - Firebase JS SDK is the largest download (~200 kB gzip, cached as a separate file). Public pages show pre-rendered HTML while it loads.
 - Map tiles come from OpenStreetMap's public servers; for heavy traffic switch to a paid tile provider.

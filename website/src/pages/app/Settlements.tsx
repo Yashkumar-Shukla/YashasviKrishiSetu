@@ -4,7 +4,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { useQuery } from '../../data/hooks';
 import { refs } from '../../data/api';
 import type { Settlement } from '../../data/types';
-import { Badge, Card, EmptyState, ErrorState, PageHead, Skeleton, Stat } from '../../components/ui';
+import { Alert, Badge, Card, EmptyState, ErrorState, PageHead, Skeleton, Stat } from '../../components/ui';
 import { dateStr, qty, rupees } from '../../lib/format';
 
 export default function Settlements() {
@@ -15,10 +15,13 @@ export default function Settlements() {
   const q = profile!.role === 'admin' ? refs.allSettlements() : isFarmer ? refs.mySettlementsFarmer(uid) : refs.mySettlementsBuyer(uid);
   const list = useQuery(q, (id, d) => ({ lotId: id, ...d }) as Settlement, [uid, profile!.role]);
   const sorted = [...list.data].sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-  const total = sorted.reduce((s, x) => s + (isFarmer ? x.shares.find((sh) => sh.farmerId === uid)?.amount ?? 0 : x.sale), 0);
+  const mineOf = (x: Settlement) => x.shares.find((sh) => sh.farmerId === uid);
+  // Farmers: only shares recorded as paid count as received. Buyers: total value of confirmed purchases.
+  const total = sorted.reduce((s, x) => s + (isFarmer ? (mineOf(x)?.paymentStatus === 'paid' ? mineOf(x)?.amount ?? 0 : 0) : x.sale), 0);
   return (
     <div className="stack">
       <PageHead title={isFarmer ? t('nav.settlements') : t('nav.deals')} subtitle={t(isFarmer ? 'settle.subFarmer' : 'settle.subBuyer')} />
+      <Alert tone="info">{t('settle.statementNote')}</Alert>
       <div className="grid-3">
         <Card className="card-tight"><Stat label={t('settle.count')} value={list.loading ? '…' : sorted.length} /></Card>
         <Card className="card-tight"><Stat label={isFarmer ? t('dash.earned') : t('settle.purchased')} value={list.loading ? '…' : rupees(total)} /></Card>
