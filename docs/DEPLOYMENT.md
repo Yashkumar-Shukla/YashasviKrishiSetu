@@ -211,3 +211,45 @@ package to the app; (2) use debug tokens for testing (`VITE_APPCHECK_DEBUG_TOKEN
   *Website restrictions* = your domains.
 - Not built yet: payment gateway (settlements are statements; payments happen outside the platform and an admin records
   the UTR), produce photo / lab-report uploads, legal review of Privacy Policy and Terms, App Check in the Android app.
+
+---
+
+## Part D — Quick manual Hosting preview from your own computer (no service accounts)
+
+Use this when you only want the website pages online quickly. It uses the Firebase CLI with **your own Google login**,
+needs no GitHub secrets, does not need PR #10 to be merged, and deploys **only Hosting** (no rules, no functions).
+
+What works with Hosting only: Home, How it works, About, Privacy, Terms, the Mandi Bhav page (shows "no data" until
+prices are imported). Login, onboarding, produce, pools, bids, the contact form and admin pages need the backend
+(Firestore rules + Cloud Functions) deployed, which is a separate step that needs your approval.
+
+1. 🧑 Install Node.js 20 or newer (LTS) from https://nodejs.org and Git from https://git-scm.com.
+2. 🧑 Firebase Console → project `yashasvikrishisetu` → **Build → Hosting → Get started** (click through).
+3. 🧑 Project settings → General → Your apps → **Web** `</>` → nickname `website` → Register → copy `apiKey` and `appId`.
+4. 🧑 In a terminal:
+   ```
+   git clone https://github.com/Yashkumar-Shukla/YashasviKrishiSetu.git
+   cd YashasviKrishiSetu
+   git checkout claude/project-thread-lsib94
+   cd website
+   npm ci
+   ```
+5. 🧑 Create `website/.env.production.local` (this file is ignored by git) with:
+   ```
+   VITE_FIREBASE_API_KEY=<apiKey from step 3>
+   VITE_FIREBASE_APP_ID=<appId from step 3>
+   VITE_FIREBASE_AUTH_DOMAIN=yashasvikrishisetu.firebaseapp.com
+   VITE_FIREBASE_PROJECT_ID=yashasvikrishisetu
+   VITE_FIREBASE_STORAGE_BUCKET=yashasvikrishisetu.firebasestorage.app
+   VITE_FIREBASE_MESSAGING_SENDER_ID=223251555742
+   VITE_FUNCTIONS_REGION=asia-south1
+   VITE_SITE_URL=https://yashasvikrishisetu.web.app
+   VITE_APP_ENV=production
+   ```
+6. 🧑 `npm run build`
+7. 🧑 `cd ..` then `npx firebase-tools@14 login` (a browser opens; sign in with the Google account that owns the project).
+8. 🧑 Preview only (the live site is not touched):
+   `npx firebase-tools@14 hosting:channel:deploy preview --project yashasvikrishisetu --expires 7d`
+   It prints a URL like `https://yashasvikrishisetu--preview-xxxx.web.app`. It also adds that domain to Authentication → Authorized domains so phone login can be tried there.
+9. 🧑 Later, to publish to https://yashasvikrishisetu.web.app: `npx firebase-tools@14 deploy --only hosting --project yashasvikrishisetu`.
+   Always keep `--only hosting`; a plain `firebase deploy` would also deploy rules and functions.
