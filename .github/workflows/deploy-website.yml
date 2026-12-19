@@ -1,0 +1,122 @@
+name: Deploy website (Firebase Hosting)
+
+# MANUAL ONLY. Builds the website and publishes it to Firebase Hosting.
+# GitHub → Actions → "Deploy website (Firebase Hosting)" → Run workflow.
+#
+# target = staging (default): the separate STAGING Firebase project. Use this for all testing: test signups,
+#          produce, pools, bids and settlements stay out of production.
+# target = production: the real site. Only after testing on staging; type DEPLOY to confirm. Protect the
+#          "production" environment with Required reviewers so it also waits for your approval in GitHub.
+#
+# Everything comes from the GitHub *environment* of the same name (Settings → Environments), so staging
+# and production credentials never mix:
+#   secret    FIREBASE_HOSTING_SERVICE_ACCOUNT   key of a service account with only Firebase Hosting Admin + API Keys Viewer
+#   variables FIREBASE_PROJECT_ID, VITE_FIREBASE_API_KEY, VITE_FIREBASE_APP_ID, VITE_APP_ENV (staging|production)
+#   optional  VITE_SITE_URL, VITE_FIREBASE_MESSAGING_SENDER_ID, VITE_APPCHECK_SITE_KEY
+# See docs/DEPLOYMENT.md.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Which Firebase project'
+        type: choice
+        options: [staging, production]
+        default: staging
+      channel:
+        description: 'live = the project''s main site, preview = temporary URL (7 days)'
+        type: choice
+        options: [preview, live]
+        default: preview
+      confirm:
+        description: 'For production only: type DEPLOY'
+        required: false
+        type: string
+
+concurrency: website-deploy-${{ inputs.target }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Check target and config
+        env:
+          TARGET: ${{ inputs.target }}
+          CONFIRM: ${{ inputs.confirm }}
+          PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
+          APP_ENV: ${{ vars.VITE_APP_ENV }}
+          API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+        run: |
+          PROD_ID=$(jq -r .FIREBASE_PROJECT_ID firebase.env.json)
+          if [ -z "$PROJECT" ] || [ -z "$API_KEY" ] || [ -z "$APP_ID" ]; then
+            echo "::error::Environment '$TARGET' needs variables FIREBASE_PROJECT_ID, VITE_FIREBASE_API_KEY, VITE_FIREBASE_APP_ID (docs/DEPLOYMENT.md)"; exit 1
+          fi
+          if [ "$APP_ENV" != "$TARGET" ]; then echo "::error::Variable VITE_APP_ENV in environment '$TARGET' must be '$TARGET'"; exit 1; fi
+          if [ "$TARGET" = "staging" ] && [ "$PROJECT" = "$PROD_ID" ]; then
+            echo "::error::Staging must use its own Firebase project, not production ($PROD_ID)"; exit 1
+          fi
+          if [ "$TARGET" = "production" ] && [ "$CONFIRM" != "DEPLOY" ]; then echo "::error::Type DEPLOY to deploy production"; exit 1; fi
+          if [ "$TARGET" = "production" ] && [ "$PROJECT" != "$PROD_ID" ]; then echo "::error::Production project must be $PROD_ID"; exit 1; fi
+          # The web config must belong to the same project. A production apiKey/appId inside a staging build would
+          # create test logins in PRODUCTION, so check both against the production project number.
+          PROD_NUM=$(jq -r .FIREBASE_MESSAGING_SENDER_ID firebase.env.json)
+          APP_NUM=$(echo "$APP_ID" | cut -d: -f2)
+          if [ "$TARGET" = "staging" ] && [ "$APP_NUM" = "$PROD_NUM" ]; then echo "::error::VITE_FIREBASE_APP_ID in 'staging' is the PRODUCTION web app. Use the staging project's web app."; exit 1; fi
+          if [ "$TARGET" = "production" ] && [ "$APP_NUM" != "$PROD_NUM" ]; then echo "::error::VITE_FIREBASE_APP_ID in 'production' is not from the production project."; exit 1; fi
+          KEY_PROJECT=$(curl -s -m 20 "https://www.googleapis.com/identitytoolkit/v3/relyingparty/getProjectConfig?key=$API_KEY" | jq -r '.projectId // empty' || true)
+          if [ -z "$KEY_PROJECT" ]; then
+            echo "::warning::Could not confirm which project VITE_FIREBASE_API_KEY belongs to (key restricted?). Double-check it is from '$TARGET'."
+          elif [ "$TARGET" = "staging" ] && { [ "$KEY_PROJECT" = "$PROD_NUM" ] || [ "$KEY_PROJECT" = "$PROD_ID" ]; }; then
+            echo "::error::VITE_FIREBASE_API_KEY in 'staging' belongs to the PRODUCTION project."; exit 1
+          fi
+          echo "PROJECT_ID=$PROJECT" >> "$GITHUB_ENV"
+
+      - name: Install, test, build
+        working-directory: website
+        env:
+          VITE_APP_ENV: ${{ vars.VITE_APP_ENV }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_PROJECT_ID: ${{ env.PROJECT_ID }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ env.PROJECT_ID }}.firebaseapp.com
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ env.PROJECT_ID }}.firebasestorage.app
+          VITE_FUNCTIONS_REGION: asia-south1
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+          VITE_APPCHECK_SITE_KEY: ${{ vars.VITE_APPCHECK_SITE_KEY }}
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Service account (Hosting only)
+        env:
+          SA: ${{ secrets.FIREBASE_HOSTING_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then echo "::error::Add secret FIREBASE_HOSTING_SERVICE_ACCOUNT to the '${{ inputs.target }}' environment"; exit 1; fi
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          if [ "$(jq -r .project_id "$RUNNER_TEMP/sa.json")" != "$PROJECT_ID" ]; then echo "::error::The key belongs to another project"; exit 1; fi
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+
+      - name: Deploy
+        run: |
+          FB="npx --yes firebase-tools@14"
+          if [ "${{ inputs.channel }}" = "live" ]; then
+            $FB deploy --only hosting --project "$PROJECT_ID" --non-interactive
+          else
+            $FB hosting:channel:deploy preview --expires 7d --project "$PROJECT_ID" --non-interactive
+          fi
+
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

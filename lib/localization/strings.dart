@@ -138,6 +138,7 @@ const Map<String, Map<String, String>> _t = {
   'status_dealConfirmed': {'en': 'Deal confirmed', 'hi': 'सौदा पक्का'},
   'status_inTransit': {'en': 'In transit', 'hi': 'रास्ते में'},
   'status_settled': {'en': 'Settled', 'hi': 'भुगतान पूरा'},
+  'status_cancelled': {'en': 'Cancelled', 'hi': 'रद्द'},
   'status_listed': {'en': 'Listed', 'hi': 'सूचीबद्ध'},
   'status_pooled': {'en': 'Pooled', 'hi': 'पूल में'},
   'status_sold': {'en': 'Sold', 'hi': 'बिक गया'},

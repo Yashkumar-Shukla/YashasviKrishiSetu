@@ -13,7 +13,7 @@ class LotCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final best = lot.bestBid;
+    final best = lot.bestPrice;
     final statusColor = switch (lot.status) {
       LotStatus.open => AppColors.green,
       LotStatus.forming => AppColors.gold,
@@ -47,7 +47,7 @@ class LotCard extends StatelessWidget {
               const SizedBox(width: 6),
               Text(best == null
                   ? context.tr('no_bids')
-                  : '${context.tr('best_bid')}: ${rupees(best.pricePerQtl)}/qtl (${lot.bids.length})'),
+                  : '${context.tr('best_bid')}: ${rupees(best)}/qtl (${lot.bidCount})'),
             ]),
           ]),
         ),

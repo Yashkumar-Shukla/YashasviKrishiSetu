@@ -1,4 +1,4 @@
-enum LotStatus { forming, open, dealConfirmed, inTransit, settled }
+enum LotStatus { forming, open, dealConfirmed, inTransit, settled, cancelled }
 
 class PoolMember {
   final String farmerId;
@@ -19,6 +19,7 @@ class PoolMember {
 class Bid {
   final String id;
   final String lotId;
+  final String buyerUid;
   final String buyerName;
   final double pricePerQtl;
   final double quantityQtl;
@@ -29,6 +30,7 @@ class Bid {
   Bid({
     required this.id,
     required this.lotId,
+    this.buyerUid = '',
     required this.buyerName,
     required this.pricePerQtl,
     required this.quantityQtl,
@@ -49,7 +51,12 @@ class PoolLot {
   final double lat;
   final double lng;
   final List<PoolMember> members;
+  /// Bids this user is allowed to see: all bids for the pool's farmers and admins, only their own
+  /// bids for a buyer (bids live in lots/{id}/bids, protected by Firestore rules).
   final List<Bid> bids;
+  /// Public summary from the lot document (backend mode): best price and number of bids.
+  final double? serverBestBid;
+  final int? serverBidCount;
   final double? reservePrice;
   final String? collectionCenter;
   final String qualityNote;
@@ -69,6 +76,8 @@ class PoolLot {
     required this.lng,
     required this.members,
     List<Bid>? bids,
+    this.serverBestBid,
+    this.serverBidCount,
     this.reservePrice,
     this.collectionCenter,
     this.qualityNote = '',
@@ -88,6 +97,10 @@ class PoolLot {
     final sorted = [...bids]..sort((a, b) => b.pricePerQtl.compareTo(a.pricePerQtl));
     return sorted.first;
   }
+
+  /// Best price on the pool, even when this user cannot see the other buyers' bids.
+  double? get bestPrice => serverBestBid ?? bestBid?.pricePerQtl;
+  int get bidCount => serverBidCount ?? bids.length;
 
   Bid? get acceptedBid {
     for (final b in bids) {

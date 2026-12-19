@@ -25,7 +25,7 @@ class FarmerDashboard extends StatelessWidget {
     final s = context.watch<AppState>();
     final u = s.user!;
     final myLots = s.myLots;
-    final bidding = s.lots.where((l) => l.status == LotStatus.open && l.bids.isNotEmpty).length;
+    final bidding = s.lots.where((l) => l.status == LotStatus.open && l.bidCount > 0).length;
     final deals = s.lots.where((l) => l.acceptedBid != null).toList();
     final testing = s.places.nearest(s.lat, s.lng, PlaceType.testingCenter);
     final collection = s.places.nearest(s.lat, s.lng, PlaceType.collectionCenter);

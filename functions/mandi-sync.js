@@ -38,7 +38,7 @@ async function fetchAll(apiKey, resource, filters, fetchImpl = fetch) {
       try {
         res = await fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
       } catch (e) {
-        res = { ok: false, status: e.name === 'TimeoutError' ? 'timeout' : String(e.message || e) };
+        res = { ok: false, status: e.name === 'TimeoutError' ? 'timeout' : [e.message, e.cause && (e.cause.code || e.cause.message)].filter(Boolean).join(': ') };
       }
       if (res.ok || (typeof res.status === 'number' && res.status < 500)) break;
       await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));

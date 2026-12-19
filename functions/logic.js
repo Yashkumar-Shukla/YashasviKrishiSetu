@@ -57,12 +57,23 @@ function settlement(lot, bid, cfg) {
   const fee = (sale * f.platformFeePercent) / 100;
   const logistics = bid.quantityQtl * f.logisticsRsPerQtl;
   const net = sale - fee - logistics;
-  const shares = lot.members.map((m) => ({
-    farmerId: m.farmerId,
-    quantityQtl: m.quantityQtl,
-    amount: Math.round((net * m.quantityQtl) / lot.totalQtl),
-    paymentStatus: 'pending',
-  }));
+  // Each farmer sells the same fraction of their pooled quantity (a bid may be for part of the lot).
+  // Amounts are rounded to whole rupees; the last share absorbs rounding so shares add up to the net.
+  const members = (lot.members || []).filter((m) => !m.declined && m.quantityQtl > 0);
+  const pooled = members.reduce((t, m) => t + m.quantityQtl, 0) || 1;
+  const netR = Math.round(net);
+  let given = 0;
+  const shares = members.map((m, i) => {
+    const amount = i === members.length - 1 ? netR - given : Math.round((net * m.quantityQtl) / pooled);
+    given += amount;
+    return {
+      farmerId: m.farmerId,
+      pooledQtl: m.quantityQtl,
+      quantityQtl: Math.round(((m.quantityQtl * bid.quantityQtl) / pooled) * 100) / 100,
+      amount,
+      paymentStatus: 'pending',
+    };
+  });
   return { sale, fee, logistics, net, shares, platformFeePercent: f.platformFeePercent, logisticsRsPerQtl: f.logisticsRsPerQtl };
 }
 

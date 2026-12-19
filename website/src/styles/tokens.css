@@ -1,0 +1,60 @@
+/* YashasviKrishiSetu design tokens — derived from the logo seal:
+   field green, saffron/terracotta sky, cream parchment, gold border, navy lettering. */
+@font-face {
+  font-family: 'Noto Sans Devanagari';
+  src: url('/fonts/NotoSansDevanagari-Regular.ttf') format('truetype');
+  font-weight: 400; font-display: swap; unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+20B9, U+A8E0-A8FF;
+}
+@font-face {
+  font-family: 'Noto Sans Devanagari';
+  src: url('/fonts/NotoSansDevanagari-Bold.ttf') format('truetype');
+  font-weight: 700; font-display: swap; unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+20B9, U+A8E0-A8FF;
+}
+:root {
+  --green-900: #1E3B1B;
+  --green-800: #264A22;
+  --green-700: #2F5A2A;   /* primary */
+  --green-600: #3F6B34;
+  --green-500: #5A8A45;
+  --green-100: #E3EEDB;
+  --green-50:  #F1F6EC;
+  --saffron-700: #A63F1F;
+  --saffron-600: #C8502A; /* accent */
+  --saffron-500: #DD6B3D;
+  --saffron-100: #FBE3D6;
+  --gold-600: #B98A2E;
+  --gold-400: #D9B25E;
+  --gold-100: #F6EBCF;
+  --cream-50: #FBF6EC;    /* page background */
+  --cream-100: #F5ECD9;
+  --cream-200: #EADBBC;
+  --navy-900: #17233F;    /* headings */
+  --navy-700: #2A3A5E;
+  --ink-900: #1F2421;
+  --ink-700: #3D443F;
+  --ink-500: #66706A;
+  --ink-300: #A9B0AB;
+  --white: #FFFFFF;
+  --danger-600: #B42318;
+  --danger-50: #FEF3F2;
+  --warning-600: #B54708;
+  --warning-50: #FFFAEB;
+  --info-600: #175CD3;
+  --info-50: #EFF8FF;
+  --success-600: #2F7A2F;
+  --success-50: #ECF7EA;
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Devanagari', sans-serif;
+  --fs-xs: 0.78rem; --fs-sm: 0.875rem; --fs-md: 1rem; --fs-lg: 1.125rem; --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem; --fs-3xl: 2.25rem; --fs-4xl: clamp(2rem, 4.5vw, 3.25rem);
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px; --sp-8: 72px;
+  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 18px; --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(23, 35, 63, 0.06), 0 1px 3px rgba(23, 35, 63, 0.08);
+  --shadow-md: 0 4px 12px rgba(23, 35, 63, 0.08), 0 2px 4px rgba(23, 35, 63, 0.06);
+  --shadow-lg: 0 18px 40px rgba(23, 35, 63, 0.14);
+  --border: 1px solid var(--cream-200);
+  --focus: 0 0 0 3px rgba(200, 80, 42, 0.35);
+  --container: 1180px;
+  --header-h: 64px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}

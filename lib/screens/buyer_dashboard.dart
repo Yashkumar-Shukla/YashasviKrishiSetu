@@ -61,8 +61,8 @@ class BuyerDashboard extends StatelessWidget {
             child: ListTile(
               title: Text('${l.id} · ${rupees(b.pricePerQtl)}/qtl'),
               subtitle: Text('${b.quantityQtl.toStringAsFixed(0)} qtl · ${cropLabel(context, l.crop)}'),
-              trailing: Pill(b.accepted ? context.tr('deal_confirmed') : (l.bestBid == b ? 'Leading' : 'Outbid'),
-                  color: b.accepted || l.bestBid == b ? AppColors.green : AppColors.saffron),
+              trailing: Pill(b.accepted ? context.tr('deal_confirmed') : (b.pricePerQtl >= (l.bestPrice ?? 0) ? 'Leading' : 'Outbid'),
+                  color: b.accepted || b.pricePerQtl >= (l.bestPrice ?? 0) ? AppColors.green : AppColors.saffron),
             ),
           ),
         SectionTitle(context.tr('requirements')),

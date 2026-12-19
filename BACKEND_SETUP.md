@@ -22,9 +22,13 @@ Repo mein 2 automatic workflows hain (GitHub → **Actions** tab):
 
 Iske liye ek baar ye karna hai:
 1. Neeche Step 1–2 (Firebase project + Android app) aur `firebase.env.json` repo mein (main ye kar deta hoon, bas `google-services.json` bhejo).
-2. **Deploy key banao:** https://console.cloud.google.com/iam-admin/serviceaccounts?project=yashasvikrishisetu →
-   **Create service account** → naam `github-deploy` → role **Owner** → Done →
+2. **Deploy key banao (kam se kam permission ke saath, Owner/Editor kabhi nahi):**
+   https://console.cloud.google.com/iam-admin/serviceaccounts?project=yashasvikrishisetu →
+   **Create service account** → naam `github-backend-deploy` → sirf wo roles do jo
+   [docs/DEPLOYMENT.md → "A2" aur "Least-privilege roles"](docs/DEPLOYMENT.md) (step 2) mein likhe hain → Done →
    us account pe click → **Keys → Add key → Create new key → JSON** → file download hogi.
+   Website ke liye alag account `github-hosting-deploy` banta hai (sirf Firebase Hosting Admin + API Keys Viewer).
+   Testing ke liye alag **staging** Firebase project rakho — wahi doc, section 1.
 3. GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**:
    - Name `FIREBASE_SERVICE_ACCOUNT`, value = us JSON file ka poora text.
    - (Optional) Name `DATA_GOV_IN_API_KEY`, value = data.gov.in ki key (mandi bhav ke liye).
@@ -32,7 +36,7 @@ Iske liye ek baar ye karna hai:
 5. App install karke apne number se register karo, phir dobara **Run workflow** mein
    *make_admin_mobile* mein apna number daalo → aap Admin.
 
-Deploy key bahut powerful hai: ise sirf GitHub secret mein rakho, kisi ko mat bhejo.
+Deploy key ko sirf GitHub secret mein rakho, kisi ko mat bhejo. Purani key (jisko pehle Owner/Editor diya tha) ko delete kar do.
 APK ke SHA-1 / SHA-256 "Build Android APK" run ke log mein dikhte hain; unhe Firebase → Project settings →
 Android app → *Add fingerprint* mein daal do (OTP smoothly chalega).
 
@@ -90,16 +94,17 @@ Mandi bhav **Agmarknet (data.gov.in)** se aate hain aur Firestore me save hote h
 
 **Kab update hota hai:** roz 10 AM, 1 PM, 4 PM, 7 PM aur 10 PM (IST). Mandiyan din bhar data daalti hain, isliye 5 baar.
 
-**Kaun chalata hai (dono same kaam karte hain, ek bhi chale to kaafi hai):**
-1. **GitHub Actions** — workflow "Update mandi prices" (`.github/workflows/mandi-prices.yml`). Firebase ka free Spark plan bhi chalega.
-2. **Cloud Function** `fetchMandiPrices` — sirf Blaze plan par deploy hota hai.
+**Kaun chalata hai:** Cloud Function `fetchMandiPrices` (Mumbai region). Iske liye Firebase **Blaze plan** chahiye — itne kaam ka bill free limit ke andar rehta hai (≈ ₹0), bas card jodna padta hai.
+
+> GitHub Actions wala workflow "Update mandi prices" sirf haath se chalane ke liye hai: data.gov.in GitHub ke (videshi) servers ka connection rok deta hai, isliye wahan se cron kaam nahi karta.
 
 **Ek baar ka setup:**
-1. https://data.gov.in → Sign up / Login → My Account → **Generate API key** (free) → key copy karo.
-2. GitHub repo → Settings → Secrets and variables → Actions → New repository secret → Name `DATA_GOV_IN_API_KEY`, value = woh key.
-3. `FIREBASE_SERVICE_ACCOUNT` secret pehle se hona chahiye (upar dekho).
-4. Actions → **Update mandi prices** → Run workflow → `backfill_days` = **30** → Run. Isse pichhle 30 din ka history bhi aa jaata hai, taaki mandiyon ka correlation turant asli data se bane.
-5. Uske baad kuch nahi karna — cron apne aap chalta rahega. Admin app se bhi `fetchMandiPricesNow` chala sakta hai (Blaze par).
+1. Firebase console → **Build → Firestore Database → Create database** (location `asia-south1 (Mumbai)`, production mode). Bina database ke kuch save nahi hoga.
+2. Firebase console → ⚙️ → Usage and billing → **Blaze plan** chuno (budget alert ₹100 laga do).
+3. https://data.gov.in → Login → My Account → **Generate API key** → GitHub repo → Settings → Secrets → Actions → `DATA_GOV_IN_API_KEY`.
+4. Deploy service account ko [docs/DEPLOYMENT.md → "A2" aur "Least-privilege roles"](docs/DEPLOYMENT.md) wale least-privilege roles do (Secret Manager Admin usme shamil hai). **Editor / Owner mat do.**
+5. GitHub → Actions → **Deploy Firebase backend** → Run workflow. Isse key Secret Manager me jaati hai aur function deploy hota hai.
+6. Uske baad kuch nahi karna — function roz 10 AM, 1, 4, 7, 10 PM apne aap chalega. Admin app se turant chalane ke liye `fetchMandiPricesNow` bhi hai.
 
 **Check kaise karein:** Firestore → `config/mandi_sync` me `lastRunAt` aur `ok` dikhega; `mandi_prices/Wheat` me `lastDate`. App me Mandi Bhav screen par "Live Agmarknet data · <date>" dikhega.
 
@@ -162,7 +167,7 @@ Naye deal ka settlement naye charges se banega; purane settlements nahi badlte.
 | **Admin** (app mein) | App → login | Saare lots, bids, requirements; deal accept kar sakta hai; farmer names dekh sakta hai |
 | **Farmer** | App | Apni produce, aas-paas ke farmers/centres, pool banana, apne lot pe bid accept karna |
 | **Buyer / Exporter** | App | Lots dekhna (farmer ka naam/phone **chhupa** rehta hai), bid lagana, requirement post karna |
-| **Team member ko console access** | Firebase console → Project settings → **Users and permissions → Add member** | Role "Viewer" (sirf dekhna) ya "Editor" |
+| **Team member ko console access** | Firebase console → Project settings → **Users and permissions → Add member** | Role "Viewer" (sirf dekhna); kaam ke hisaab se sirf us product ka role (jaise Firebase Authentication Admin). Editor/Owner sirf aap. |
 
 Security rules (`firestore.rules`) ye sab server pe enforce karte hain — app ko tod ke bhi koi buyer farmer ka data nahi padh sakta, aur bids/deals sirf Cloud Functions likhte hain.
 
@@ -173,7 +178,8 @@ Security rules (`firestore.rules`) ye sab server pe enforce karte hain — app k
 | `users/{uid}` | profile, role, location |
 | `produce/{id}` | farmer ki fasal listing |
 | `places/{id}` | farmers (pooling ke liye), testing / collection centres, logistics |
-| `lots/{lotId}` | pooled lot + bids (sirf server likhta hai) |
+| `lots/{lotId}` | pooled lot, sirf best price + bid count (sirf server likhta hai) |
+| `lots/{lotId}/bids` | bids: sirf bid lagane wala buyer, pool ke kisan aur admin padh sakte hain |
 | `lots/{lotId}/private/names` | farmer names — sirf members, admin, jeeta hua buyer |
 | `requirements/{id}` | buyer ki requirements |
 | `settlements/{lotId}` | deal ke baad hisaab (fee, logistics, farmer-wise share) |

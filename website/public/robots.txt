@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /admin
+Sitemap: https://yashasvikrishisetu.com/sitemap.xml
